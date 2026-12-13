@@ -60,7 +60,7 @@ export function buildDeck(): Deck {
   };
 }
 
-const CLEAR_LAYERS = ['all', 'slide', 'media', 'props', 'messages'] as const;
+const CLEAR_LAYERS = ['all', 'slide', 'media', 'props', 'messages', 'audio'] as const;
 
 /** Executes a remote-control command. Input comes from the network, so every field is checked. */
 export function runRemoteCommand(input: unknown): void {

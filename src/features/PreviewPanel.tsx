@@ -4,6 +4,7 @@ import { useApp } from '../store/store';
 import { FitStage } from '../engine/Stage';
 import { OutputView, StageView } from '../engine/Output';
 import { slideText } from '../lib/util';
+import { Transport } from './Transport';
 
 function ClearButton({ label, hotkey, active, onClick, all }: {
   label: string;
@@ -31,7 +32,7 @@ export function PreviewPanel() {
   const audience = screens.filter((sc) => sc.kind === 'audience');
   const shown = audience.find((sc) => sc.id === previewId) ?? audience[0];
   const [showStage, setShowStage] = useState(true);
-  const anything = !!(live.slide || live.media || live.props.length || live.message);
+  const anything = !!(live.slide || live.media || live.props.length || live.message || live.audio);
 
   return (
     <aside className="preview-panel">
@@ -50,7 +51,7 @@ export function PreviewPanel() {
         {live.slide ? <span className="badge live">LIVE</span> : <span className="badge">CLEAR</span>}
       </div>
       <FitStage className="preview-stage">
-        <OutputView key={shown?.id} live={live} screen={shown ? live.screens[shown.id] : undefined} muted preview />
+        <OutputView key={shown?.id} live={live} screen={shown ? live.screens[shown.id] : undefined} preview />
       </FitStage>
 
       <div className="look-row">
@@ -75,7 +76,11 @@ export function PreviewPanel() {
         <ClearButton label="Media" hotkey="F3" active={!!live.media} onClick={() => clear('media')} />
         <ClearButton label="Props" hotkey="F4" active={live.props.length > 0} onClick={() => clear('props')} />
         <ClearButton label="Message" hotkey="F5" active={!!live.message} onClick={() => clear('messages')} />
+        <ClearButton label="Audio" hotkey="F6" active={!!live.audio} onClick={() => clear('audio')} />
       </div>
+
+      <Transport slot="media" />
+      <Transport slot="audio" />
 
       <div className="transport">
         <button className="btn" onClick={prev} title="Previous slide (←)" aria-label="Previous slide"><ChevronLeft size={18} /></button>

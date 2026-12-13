@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useApp } from './store/store';
+import { useApp, type ClearLayer } from './store/store';
 import { startBroadcast } from './store/sync';
 import { startNetwork } from './store/network';
 import { Toolbar } from './features/Toolbar';
@@ -13,9 +13,10 @@ import { Dock } from './features/Dock';
 import { ImportDialog, SettingsDialog, ShortcutsDialog, ThemesDialog } from './features/Dialogs';
 import { ScreensDialog } from './features/ScreensDialog';
 import { ImportFilesDialog } from './features/ImportFilesDialog';
+import { AudioEngine } from './features/AudioEngine';
 
-const CLEAR_KEYS: Record<string, 'all' | 'slide' | 'media' | 'props' | 'messages'> = {
-  F1: 'all', F2: 'slide', F3: 'media', F4: 'props', F5: 'messages',
+const CLEAR_KEYS: Record<string, ClearLayer> = {
+  F1: 'all', F2: 'slide', F3: 'media', F4: 'props', F5: 'messages', F6: 'audio',
 };
 
 function useGlobalShortcuts() {
@@ -125,6 +126,7 @@ export function App() {
       {view === 'bible' && <BibleView />}
       <PreviewPanel />
       <Dock />
+      <AudioEngine />
       {dialog === 'import' && <ImportDialog />}
       {dialog === 'importFiles' && <ImportFilesDialog />}
       {dialog === 'themes' && <ThemesDialog />}

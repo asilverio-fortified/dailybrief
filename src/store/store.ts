@@ -5,13 +5,14 @@ import type { Doc, ID, LiveState, MessageDef, Presentation, TimerRuntime } from 
 import { copyrightLine, flatten } from '../lib/presentation';
 import { STOPPED, elapsedMs, fillMessage } from '../lib/timers';
 import { uid } from '../lib/util';
+import { hasEnded, isForeground, isTimed, pause, play, playbackFrom, seek } from '../lib/playback';
 import { migrateDoc, resolveScreens } from '../lib/looks';
 import { seedDoc } from './seed';
 
 const DOC_KEY = 'stagelight:doc';
 
 export type View = 'show' | 'edit' | 'reflow' | 'bible';
-export type DockTab = 'media' | 'timers' | 'messages' | 'props';
+export type DockTab = 'media' | 'audio' | 'timers' | 'messages' | 'props';
 export type Dialog = null | 'import' | 'importFiles' | 'settings' | 'themes' | 'shortcuts' | 'screens';
 
 /** What the slide editor is editing: a presentation slide or a prop. */
@@ -38,6 +39,10 @@ interface LiveContext {
   playlistItemId: ID | null;
 }
 
+export type ClearLayer = 'slide' | 'media' | 'props' | 'messages' | 'audio' | 'all';
+
+export type TransportCommand = { type: 'play' } | { type: 'pause' } | { type: 'toggle' } | { type: 'restart' } | { type: 'seek'; time: number };
+
 interface AppState {
   ready: boolean;
   doc: Doc;
@@ -59,10 +64,15 @@ interface AppState {
   prev: () => void;
   jumpToGroupHotkey: (key: string) => boolean;
   triggerMedia: (mediaId: ID) => void;
+  triggerAudio: (mediaId: ID) => void;
+  /** Transport for the live video ("media") or audio track. */
+  transport: (target: 'media' | 'audio', cmd: TransportCommand) => void;
+  /** Records facts read from a media file (not an undoable edit). */
+  setMediaInfo: (mediaId: ID, info: { duration: number }) => void;
   toggleProp: (propId: ID) => void;
   showMessage: (def: MessageDef, values: Record<string, string>) => void;
   setStageMessage: (text: string) => void;
-  clear: (layer: 'slide' | 'media' | 'props' | 'messages' | 'all') => void;
+  clear: (layer: ClearLayer) => void;
   timerStart: (id: ID) => void;
   timerPause: (id: ID) => void;
   timerReset: (id: ID) => void;
@@ -73,6 +83,7 @@ function emptyLive(doc: Doc): LiveState {
   return {
     slide: null,
     media: null,
+    audio: null,
     props: [],
     message: null,
     stageMessage: '',
@@ -97,6 +108,14 @@ function syncLive(live: LiveState, doc: Doc, before: Doc | null): void {
     before.themes !== doc.themes || before.settings.lookId !== doc.settings.lookId
   ) {
     live.screens = resolveScreens(doc);
+  }
+  // Settings changed on an item that is playing (volume, loop, scale…) apply at once.
+  if (before && before.media !== doc.media) {
+    for (const slot of ['media', 'audio'] as const) {
+      const cur = live[slot];
+      const item = cur && doc.media.find((m) => m.id === cur.item.id);
+      if (cur && item && item !== cur.item) live[slot] = { ...cur, item };
+    }
   }
 }
 
@@ -286,8 +305,43 @@ export const useApp = create<AppState>()(
     triggerMedia: (mediaId) => {
       const item = get().doc.media.find((m) => m.id === mediaId);
       if (!item) return;
-      set((s) => void (s.live.media = { key: uid(), item }));
+      set((s) => {
+        s.live.media = { key: uid(), item, playback: playbackFrom(Date.now()) };
+        // A foreground video has the room to itself.
+        if (isForeground(item)) s.live.slide = null;
+      });
     },
+
+    triggerAudio: (mediaId) => {
+      const item = get().doc.media.find((m) => m.id === mediaId && m.kind === 'audio');
+      if (!item) return;
+      set((s) => void (s.live.audio = { key: uid(), item, playback: playbackFrom(Date.now()) }));
+    },
+
+    transport: (target, cmd) =>
+      set((s) => {
+        const cur = s.live[target];
+        if (!cur || !isTimed(cur.item)) return;
+        const now = Date.now();
+        const { duration, loop } = cur.item;
+        const pb = cur.playback;
+        if (cmd.type === 'seek') cur.playback = seek(pb, cmd.time, duration, now);
+        else if (cmd.type === 'restart') cur.playback = playbackFrom(now);
+        else if (cmd.type === 'pause' || (cmd.type === 'toggle' && pb.playing && !hasEnded(pb, duration, loop, now))) {
+          cur.playback = pause(pb, duration, loop, now);
+        } else cur.playback = play(pause(pb, duration, loop, now), duration, loop, now);
+      }),
+
+    setMediaInfo: (mediaId, info) =>
+      set((s) => {
+        const item = s.doc.media.find((m) => m.id === mediaId);
+        if (!item || !Number.isFinite(info.duration) || info.duration <= 0 || item.duration === info.duration) return;
+        item.duration = info.duration;
+        for (const slot of ['media', 'audio'] as const) {
+          const cur = s.live[slot];
+          if (cur?.item.id === mediaId) cur.item.duration = info.duration;
+        }
+      }),
 
     toggleProp: (propId) => {
       const prop = get().doc.props.find((p) => p.id === propId);
@@ -310,6 +364,7 @@ export const useApp = create<AppState>()(
       set((s) => {
         if (layer === 'slide' || layer === 'all') s.live.slide = null;
         if (layer === 'media' || layer === 'all') s.live.media = null;
+        if (layer === 'audio' || layer === 'all') s.live.audio = null;
         if (layer === 'props' || layer === 'all') s.live.props = [];
         if (layer === 'messages' || layer === 'all') s.live.message = null;
       }),

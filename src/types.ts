@@ -123,7 +123,7 @@ export interface Theme {
 export interface MediaItem {
   id: ID;
   name: string;
-  kind: 'image' | 'video' | 'generated';
+  kind: 'image' | 'video' | 'generated' | 'audio';
   /** generated: CSS background + optional animation name */
   css?: string;
   animation?: 'drift' | 'pulse' | 'aurora' | null;
@@ -133,6 +133,32 @@ export interface MediaItem {
   fit: 'cover' | 'contain' | 'fill';
   loop: boolean;
   muted: boolean;
+  /** video/audio: length in seconds, once known */
+  duration?: number;
+  /** video/audio: 0–1 (default 1) */
+  volume?: number;
+  /**
+   * video: a background loops under the slides; a foreground video plays
+   * over the room — taking it live clears the slide layer.
+   */
+  role?: 'background' | 'foreground';
+  /** video/audio that does not loop: clear the layer at the end, or hold the last frame (default clear) */
+  endAction?: 'clear' | 'hold';
+}
+
+/** Where a video or audio item is in time; see lib/playback.ts. */
+export interface Playback {
+  playing: boolean;
+  /** Wall-clock time (epoch ms) at which the position was `offset`. */
+  at: number;
+  /** Seconds into the media at `at`. */
+  offset: number;
+}
+
+export interface LiveMedia {
+  key: string;
+  item: MediaItem;
+  playback: Playback;
 }
 
 export interface TimerDef {
@@ -267,7 +293,9 @@ export interface LiveMessage {
 /** Everything an output window needs. Broadcast whenever it changes. */
 export interface LiveState {
   slide: LiveSlide | null;
-  media: { key: string; item: MediaItem } | null;
+  media: LiveMedia | null;
+  /** Audio bin track. Sound is played by the operator's computer, not by outputs. */
+  audio: LiveMedia | null;
   props: PropDef[];
   message: LiveMessage | null;
   stageMessage: string;

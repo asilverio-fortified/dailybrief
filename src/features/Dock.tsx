@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Clock, Image, MessageSquare, Pause, Pencil, Play, Plus, RotateCcw, Shapes, Trash2, Upload } from 'lucide-react';
+import { ChevronDown, ChevronUp, Clock, Image, MessageSquare, Music, Pause, Pencil, Play, Plus, Repeat, RotateCcw, Shapes, Square, Trash2, Upload } from 'lucide-react';
 import type { MediaItem, MessageDef, TimerDef } from '../types';
 import { useApp, type DockTab } from '../store/store';
 import { deleteBlob, importMediaFile } from '../store/mediaStore';
@@ -7,12 +7,14 @@ import { ScaledStage, useNow } from '../engine/Stage';
 import { MediaThumb, SlideView } from '../engine/SlideView';
 import { messageFields, timerSeconds, timerText } from '../lib/timers';
 import { makeSlide, makeTextElement, uid } from '../lib/util';
+import { formatTime, isForeground } from '../lib/playback';
 import { InlineEdit, useContextMenu } from './ui';
 
 // ---------------------------------------------------------------- media ----
 
 function MediaBin() {
-  const media = useApp((s) => s.doc.media);
+  const all = useApp((s) => s.doc.media);
+  const media = all.filter((m) => m.kind !== 'audio');
   const liveMediaId = useApp((s) => s.live.media?.item.id ?? null);
   const { edit, triggerMedia, clear } = useApp.getState();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -78,8 +80,22 @@ function MediaBin() {
               { label: `Scale: ${m.fit === 'contain' ? 'Fit ✓' : 'Fit'}`, onClick: () => patch(m.id, { fit: 'contain' }) },
               ...(m.kind === 'video'
                 ? [
+                    { label: '', separator: true },
+                    {
+                      label: `Background — loops silently under slides${isForeground(m) ? '' : ' ✓'}`,
+                      onClick: () => patch(m.id, { role: 'background', loop: true, muted: true }),
+                    },
+                    {
+                      label: `Foreground — plays once with sound${isForeground(m) ? ' ✓' : ''}`,
+                      onClick: () => patch(m.id, { role: 'foreground', loop: false, muted: false }),
+                    },
+                    { label: '', separator: true },
                     { label: m.loop ? 'Loop ✓' : 'Loop', onClick: () => patch(m.id, { loop: !m.loop }) },
-                    { label: m.muted ? 'Muted ✓' : 'Muted', onClick: () => patch(m.id, { muted: !m.muted }) },
+                    { label: m.muted ? 'Sound off ✓' : 'Sound off', onClick: () => patch(m.id, { muted: !m.muted }) },
+                    {
+                      label: `At the end: ${m.endAction === 'hold' ? 'hold the last frame ✓' : 'hold the last frame'}`,
+                      onClick: () => patch(m.id, { endAction: m.endAction === 'hold' ? 'clear' : 'hold' }),
+                    },
                   ]
                 : []),
               { label: '', separator: true },
@@ -97,10 +113,112 @@ function MediaBin() {
         >
           <MediaThumb item={m} />
           <span className="media-name ellipsis">{m.name}</span>
-          {m.kind === 'video' && <span className="media-kind">VIDEO</span>}
+          {m.kind === 'video' && (
+            <span className={`media-kind ${isForeground(m) ? 'fg' : ''}`}>
+              {isForeground(m) ? 'FOREGROUND' : 'VIDEO'}{m.duration ? ` ${formatTime(m.duration)}` : ''}
+            </span>
+          )}
         </button>
       ))}
       {menuEl}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- audio ----
+
+function AudioBin() {
+  const all = useApp((s) => s.doc.media);
+  const tracks = all.filter((m) => m.kind === 'audio');
+  const liveId = useApp((s) => s.live.audio?.item.id ?? null);
+  const { edit, triggerAudio, clear } = useApp.getState();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [over, setOver] = useState(false);
+
+  const importFiles = async (files: FileList | File[]) => {
+    setBusy(true);
+    try {
+      for (const file of Array.from(files)) {
+        if (!file.type.startsWith('audio/')) continue;
+        const item = await importMediaFile(file);
+        if (item) edit((d) => void d.media.push(item));
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      className={`dock-body dock-list audio-bin ${over ? 'drag-over' : ''}`}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault();
+          setOver(true);
+        }
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        if (e.dataTransfer.files.length) void importFiles(e.dataTransfer.files);
+      }}
+    >
+      {tracks.map((m) => {
+        const live = liveId === m.id;
+        return (
+          <div key={m.id} className={`timer-row audio-row ${live ? 'running' : ''}`}>
+            <button
+              className="icon-btn"
+              aria-label={live ? `Stop ${m.name}` : `Play ${m.name}`}
+              title={live ? 'Stop' : 'Play'}
+              onClick={() => (live ? clear('audio') : triggerAudio(m.id))}
+            >
+              {live ? <Square size={14} /> : <Play size={15} />}
+            </button>
+            <InlineEdit value={m.name} onCommit={(name) => edit((d) => void (d.media.find((x) => x.id === m.id)!.name = name))} />
+            <span className="muted">{m.duration ? formatTime(m.duration) : ''}</span>
+            <span className="grow" />
+            <button
+              className={`icon-btn ${m.loop ? 'on' : ''}`}
+              aria-label={`Loop ${m.name}`}
+              aria-pressed={m.loop}
+              title={m.loop ? 'Looping' : 'Plays once'}
+              onClick={() => edit((d) => void (d.media.find((x) => x.id === m.id)!.loop = !m.loop))}
+            >
+              <Repeat size={14} />
+            </button>
+            <button
+              className="icon-btn"
+              aria-label={`Delete ${m.name}`}
+              onClick={() => {
+                if (live) clear('audio');
+                edit((d) => void (d.media = d.media.filter((x) => x.id !== m.id)));
+                void deleteBlob(m.id);
+              }}
+            >
+              <Trash2 size={14} />
+            </button>
+          </div>
+        );
+      })}
+      <button className="btn subtle add-row" onClick={() => fileRef.current?.click()} disabled={busy}>
+        <Upload size={14} /> {busy ? 'Importing…' : 'Import audio'}
+      </button>
+      {!tracks.length && <p className="hint">Walk-in music, backing tracks, stingers. Sound plays from this computer; outputs stay silent.</p>}
+      <input
+        ref={fileRef}
+        type="file"
+        accept="audio/*"
+        aria-label="Audio files to import"
+        multiple
+        hidden
+        onChange={(e) => {
+          if (e.target.files?.length) void importFiles(e.target.files);
+          e.target.value = '';
+        }}
+      />
     </div>
   );
 }
@@ -367,6 +485,7 @@ function Props() {
 
 const TABS: { id: DockTab; label: string; icon: typeof Image }[] = [
   { id: 'media', label: 'Media', icon: Image },
+  { id: 'audio', label: 'Audio', icon: Music },
   { id: 'timers', label: 'Timers', icon: Clock },
   { id: 'messages', label: 'Messages', icon: MessageSquare },
   { id: 'props', label: 'Props', icon: Shapes },
@@ -399,6 +518,7 @@ export function Dock() {
       {open && (
         <>
           {tab === 'media' && <MediaBin />}
+          {tab === 'audio' && <AudioBin />}
           {tab === 'timers' && <Timers />}
           {tab === 'messages' && <Messages />}
           {tab === 'props' && <Props />}

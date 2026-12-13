@@ -291,6 +291,93 @@ const PNG = Buffer.from(
     check(!!playing, 'imported video plays on the audience output');
   }
 
+  step('Video and audio transport');
+  {
+    let clip = null;
+    let tone = null;
+    try {
+      const mp = path.join(OUT, 'bumper.webm');
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=15:duration=4', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=4', '-c:v', 'libvpx', '-c:a', 'libvorbis', '-shortest', mp]);
+      clip = fs.readFileSync(mp);
+      const wav = path.join(OUT, 'walk-in.wav');
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=330:duration=3', wav]);
+      tone = fs.readFileSync(wav);
+    } catch {
+      console.log('  (ffmpeg not available — skipping the transport checks)');
+    }
+    if (clip && tone) {
+      const video = () => audience.evaluate(() => {
+        const v = document.querySelector('video.media-fill');
+        return v ? { t: v.currentTime, paused: v.paused, muted: v.muted } : null;
+      });
+      const voice = (slot) => page.evaluate((sl) => {
+        const a = document.querySelector(`.audio-engine audio[data-slot="${sl}"]`);
+        return a ? { t: a.currentTime, paused: a.paused, muted: a.muted, volume: a.volume } : null;
+      }, slot);
+      const transport = page.locator('.media-transport.media');
+
+      await dockTab('Media');
+      await page.locator('.media-bin input[type=file]').setInputFiles([{ name: 'bumper.webm', mimeType: 'video/webm', buffer: clip }]);
+      const cell = page.locator('.media-cell', { hasText: 'bumper' });
+      check(!!(await until(() => cell.count(), 8000)), 'video is imported');
+      check(/VIDEO 0:04/.test(await cell.innerText()), 'its length is read on import', await cell.innerText());
+
+      // As a background: loops silently, and can still be paused and scrubbed.
+      await cell.click();
+      check(!!(await until(async () => { const v = await video(); return v && !v.paused && v.t > 0.2; }, 8000)), 'background video plays on the output');
+      check(!!(await until(async () => (await voice('media'))?.paused === true && (await voice('media')).muted === true)), 'a background video makes no sound');
+      await transport.getByRole('button', { name: 'Pause video' }).click();
+      check(!!(await until(async () => (await video())?.paused === true)), 'Pause stops the output');
+      await transport.getByLabel('Video position').fill('2.5');
+      check(!!(await until(async () => Math.abs((await video()).t - 2.5) < 0.1)), 'scrubbing moves the paused output to that frame', JSON.stringify(await video()));
+      await transport.getByRole('button', { name: 'Play video' }).click();
+      check(!!(await until(async () => { const v = await video(); return v && !v.paused && v.t > 2.6; })), 'Play resumes from there');
+
+      // As a foreground video: once, with sound, without the lyrics.
+      await openItem('Amazing Grace');
+      await cells().first().click();
+      await cell.click({ button: 'right' });
+      await page.locator('.menu-item', { hasText: 'Foreground' }).click();
+      check(/FOREGROUND/.test(await cell.innerText()), 'video can be marked as a foreground video');
+      await cell.click();
+      await cell.click();
+      check(!!(await until(async () => (await audText()).trim() === '')), 'taking a foreground video live clears the lyrics');
+      check(!!(await until(async () => { const a = await voice('media'); return a && !a.paused && !a.muted && a.t > 0.2; }, 8000)), 'its sound plays from the operator computer');
+      check((await video()).muted === true, 'the output window itself stays silent');
+      const drift = await until(async () => { const a = await voice('media'); const v = await video(); return a && v && !v.paused && Math.abs(a.t - v.t) < 0.25; });
+      check(!!drift, 'picture and sound stay together');
+      await transport.getByLabel('Video volume').fill('0.4');
+      check(!!(await until(async () => Math.abs((await voice('media')).volume - 0.4) < 0.01)), 'volume follows the slider');
+      check(!!(await until(async () => /video\s*-0:0[0-3]/i.test(await stage.locator('.stage-meters').innerText()))), 'stage display counts the video down', await stage.locator('.stage-meters').innerText());
+      await shot(page, 'operator-transport');
+      check(!!(await until(async () => (await audience.locator('video.media-fill').count()) === 0, 8000)), 'the video clears itself when it ends');
+      check((await page.locator('.media-transport.media').count()) === 0, 'and its transport goes away');
+
+      // Audio bin.
+      await dockTab('Audio');
+      await page.getByLabel('Audio files to import').setInputFiles([{ name: 'walk-in.wav', mimeType: 'audio/wav', buffer: tone }]);
+      const row = page.locator('.audio-row', { hasText: 'walk-in' });
+      check(!!(await until(() => row.count(), 8000)) && /0:03/.test(await row.innerText()), 'audio is imported with its length');
+      await row.getByRole('button', { name: 'Loop walk-in' }).click();
+      await row.getByRole('button', { name: 'Play walk-in' }).click();
+      check(!!(await until(async () => { const a = await voice('audio'); return a && !a.paused && a.t > 0.2; }, 8000)), 'audio plays from the operator computer');
+      const audioBar = page.locator('.media-transport.audio');
+      await audioBar.getByRole('button', { name: 'Pause audio' }).click();
+      check(!!(await until(async () => (await voice('audio')).paused === true)), 'audio can be paused');
+      await audioBar.getByRole('button', { name: 'Play audio' }).click();
+      await cells().nth(1).click();
+      check(!!(await until(async () => (await voice('audio')).paused === false)) && /I once was lost/.test(await audText()), 'audio keeps playing while slides change');
+      await page.keyboard.press('F6');
+      check(!!(await until(async () => (await voice('audio')) === null)), 'F6 clears audio');
+      check(/I once was lost/.test(await audText()), 'without touching the slide');
+      await row.getByRole('button', { name: 'Play walk-in' }).click();
+      await until(async () => (await voice('audio')) !== null);
+      await page.keyboard.press('F1');
+      check(!!(await until(async () => (await voice('audio')) === null)), 'Clear All stops audio too');
+      await dockTab('Media');
+    }
+  }
+
   step('Import from other programs');
   {
     // The ProPresenter 7 document used by the unit tests (encoded from the published schema).

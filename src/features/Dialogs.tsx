@@ -372,7 +372,7 @@ const SHORTCUTS: [string, string][] = [
   ['←  ↑', 'Previous slide'],
   ['1–9, C, B, P, T…', 'Jump to a group by its hotkey (shown on the slide)'],
   ['F1', 'Clear all layers'],
-  ['F2 / F3 / F4 / F5', 'Clear slide / media / props / message'],
+  ['F2 / F3 / F4 / F5 / F6', 'Clear slide / media / props / message / audio'],
   ['⌘E', 'Toggle the slide editor'],
   ['⌘B', 'Scripture'],
   ['⌘N', 'New presentation'],

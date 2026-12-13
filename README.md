@@ -30,8 +30,8 @@ content* brings it back.
 - Groups (Verse, Chorus, Bridge…) with colours and one-key hotkeys (`1`–`9`,
   `C`, `B`…) that jump to the next occurrence of that group
 - Arrangements: reorder and repeat groups per song without duplicating slides
-- Layered output — media → slide → props → messages — each with its own clear
-  button (`F1` clears all, `F2`–`F5` clear one layer)
+- Layered output — media → slide → props → messages, plus audio — each with
+  its own clear button (`F1` clears all, `F2`–`F6` clear one layer)
 - Cut or dissolve transitions for slides and media
 
 **Screens and Looks**
@@ -80,6 +80,18 @@ content* brings it back.
   (`jn 3:16-18`, `Ps 23`) or search words, then show now / add to playlist
 - Media bin: import images and videos (stored locally), plus built-in animated
   backdrops
+- Video two ways (right-click a video to choose): a *background* loops silently
+  under the lyrics; a *foreground* video plays once with sound, takes the
+  lyrics off the screen while it runs, and clears itself at the end (or holds
+  its last frame)
+- Transport for whatever video is live: play / pause, restart, scrub, loop,
+  mute and volume. Every screen follows, including network outputs, and the
+  stage display counts down the time left
+- Audio bin: import walk-in music, stingers and tracks; play, pause, scrub and
+  loop them independently of the slides (`F6` stops audio)
+- Sound comes from the operator's computer only — send that to the desk.
+  Output windows are always silent, so nothing echoes and no screen needs a
+  click before it is allowed to play
 - Timers (countdown, count-to-time, elapsed) usable anywhere as
   `{timer:Name}`; `{clock}` too
 - Messages with fill-in fields (`Parent of child #{Number}…`) and props
@@ -98,6 +110,8 @@ Keyboard shortcuts are listed in the app (keyboard icon in the toolbar).
 | `src/store/sync.ts` | Operator → output messaging: `BroadcastChannel` on this machine, WebSocket for other devices |
 | `src/store/network.ts` | Operator side of the network server: publish state, relay media, run remote commands |
 | `src/lib/import/` | Readers for other programs' files (RTF, protobuf, XML, zip) and the import planner |
+| `src/lib/playback.ts` | Playback as `{playing, at, offset}` so every window works out the same position from the clock |
+| `src/features/AudioEngine.tsx` | The only place sound is made: hidden players in the operator window |
 | `src/lib/looks.ts` | Screens and looks: per-screen routing, theme overrides, document migration |
 | `src/route.ts` | What a window is: operator, an output (`?view=output&screen=…` or `/<screen>`), or the remote |
 | `server/network.cjs` | HTTP + WebSocket server for network outputs (hosted by the desktop app, or run by `npm run serve`) |
@@ -136,7 +150,8 @@ Next (parity):
 - NDI / SDI output with alpha (today the stream feed is a browser source)
 - Planning Center services; import of slide styling and media cues from
   ProPresenter documents
-- Foreground video with transport, audio bin, announcement loop layer, masks
+- Announcement loop layer, masks, audio playlists with crossfades, in/out
+  points on clips
 - Stage layout editor, macros, MIDI / OSC / HTTP control
 - Installers and auto-update
 

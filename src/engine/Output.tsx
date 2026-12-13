@@ -3,6 +3,7 @@ import type { LiveScreen, LiveState, Slide } from '../types';
 import { STAGE_H, STAGE_W } from '../types';
 import { hasLiveTokens, resolveTokens, timerSeconds, timerText } from '../lib/timers';
 import { formatClock, slideText } from '../lib/util';
+import { formatTime, isForeground, positionAt } from '../lib/playback';
 import { ALL_LAYERS, themedSlide } from '../lib/looks';
 import { MediaView, SlideView } from './SlideView';
 import { useNow } from './Stage';
@@ -93,10 +94,9 @@ const EVERYTHING: Pick<LiveScreen, 'layers' | 'theme' | 'background'> = { layers
  * an optional theme override for slide text, and its base (black, chroma
  * green, or transparent for keying over video).
  */
-export function OutputView({ live, screen = EVERYTHING, muted = false, paused = false, preview = false }: {
+export function OutputView({ live, screen = EVERYTHING, paused = false, preview = false }: {
   live: LiveState;
   screen?: Pick<LiveScreen, 'layers' | 'theme' | 'background'>;
-  muted?: boolean;
   paused?: boolean;
   /** Operator preview: draw a checkerboard where the output is transparent. */
   preview?: boolean;
@@ -121,7 +121,7 @@ export function OutputView({ live, screen = EVERYTHING, muted = false, paused = 
     >
       <div className="layer">
         <CrossFade k={media?.key ?? null} duration={mediaMs} mode="over">
-          {media && <MediaView item={media.item} muted={muted} paused={paused} />}
+          {media && <MediaView item={media.item} playback={media.playback} paused={paused} />}
         </CrossFade>
       </div>
       <div className="layer">
@@ -168,6 +168,9 @@ export function StageView({ live }: { live: LiveState }) {
     ? seconds <= 0 ? 'over' : seconds <= 60 ? 'warn' : ''
     : '';
   const notes = cur?.slide.notes.trim();
+  // A video the room is watching: show the platform how long is left.
+  const video = live.media && isForeground(live.media.item) && live.media.item.duration ? live.media : null;
+  const videoLeft = video ? video.item.duration! - positionAt(video.playback, video.item.duration, video.item.loop, now) : 0;
 
   return (
     <div className="stage-view" style={{ width: STAGE_W, height: STAGE_H }}>
@@ -184,6 +187,12 @@ export function StageView({ live }: { live: LiveState }) {
           )}
         </div>
         <div className="stage-meters">
+          {video && (
+            <div className={`stage-timer ${videoLeft <= 10 ? 'warn' : ''}`}>
+              <small>Video</small>
+              {formatTime(-videoLeft)}
+            </div>
+          )}
           {timerDef && (
             <div className={`stage-timer ${timerClass}`}>
               <small>{timerDef.name}</small>

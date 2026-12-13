@@ -96,15 +96,31 @@ function videoThumb(url: string): Promise<string | undefined> {
   });
 }
 
+function mediaDuration(url: string, kind: 'video' | 'audio'): Promise<number | undefined> {
+  return new Promise((resolve) => {
+    const el = document.createElement(kind);
+    const done = (v?: number) => {
+      clearTimeout(timer);
+      resolve(v && Number.isFinite(v) && v > 0 ? v : undefined);
+    };
+    const timer = setTimeout(() => done(undefined), 5000);
+    el.preload = 'metadata';
+    el.onloadedmetadata = () => done(el.duration);
+    el.onerror = () => done(undefined);
+    el.src = url;
+  });
+}
+
 /** Stores a user-selected file and returns its library entry (null if unsupported). */
 export async function importMediaFile(file: File): Promise<MediaItem | null> {
-  const kind = file.type.startsWith('image/') ? 'image' : file.type.startsWith('video/') ? 'video' : null;
+  const kind = file.type.startsWith('image/') ? 'image' : file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'audio' : null;
   if (!kind) return null;
   const id = uid();
   await putBlob(id, file);
   const url = URL.createObjectURL(file);
   urlCache.set(id, Promise.resolve(url));
-  const thumb = kind === 'image' ? await imageThumb(url) : await videoThumb(url);
+  const thumb = kind === 'image' ? await imageThumb(url) : kind === 'video' ? await videoThumb(url) : undefined;
+  const duration = kind === 'image' ? undefined : await mediaDuration(url, kind);
   return {
     id,
     name: file.name.replace(/\.[^.]+$/, ''),
@@ -112,7 +128,9 @@ export async function importMediaFile(file: File): Promise<MediaItem | null> {
     mime: file.type,
     thumb,
     fit: 'cover',
-    loop: true,
-    muted: true,
+    // Videos come in as silent looping backgrounds; audio plays once, out loud.
+    loop: kind !== 'audio',
+    muted: kind !== 'audio',
+    ...(duration ? { duration } : {}),
   };
 }

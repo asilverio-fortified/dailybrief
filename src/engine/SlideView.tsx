@@ -1,9 +1,10 @@
 import { memo, useLayoutEffect, useRef, type CSSProperties } from 'react';
-import type { MediaItem, Slide, SlideElement, TextStyle } from '../types';
+import type { MediaItem, Playback, Slide, SlideElement, TextStyle } from '../types';
 import { STAGE_H, STAGE_W } from '../types';
 import { hasLiveTokens, resolveTokens, type TokenContext } from '../lib/timers';
 import { useMediaUrl } from '../store/mediaStore';
 import { useFontsVersion, useNow } from './Stage';
+import { useMediaSync } from './mediaSync';
 
 export function textCss(style: TextStyle): CSSProperties {
   return {
@@ -126,8 +127,27 @@ export const SlideView = memo(function SlideView({ slide, tokens, hideElementId 
 });
 
 /** A media item filling the stage: generated backdrop, image or video. */
-export function MediaView({ item, muted = true, paused = false }: { item: MediaItem; muted?: boolean; paused?: boolean }) {
-  const url = useMediaUrl(item.kind === 'generated' ? null : item.id);
+/** A video kept on the shared playback position. Pictures never carry sound: the operator's computer plays it. */
+function VideoView({ item, url, playback, paused }: { item: MediaItem; url: string; playback?: Playback; paused: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useMediaSync(ref, playback, { loop: item.loop, hold: paused, src: url });
+  return (
+    <video
+      ref={ref}
+      className="media-fill"
+      src={url}
+      // Without a playback (thumbnails, pickers) the video simply plays.
+      autoPlay={!playback && !paused}
+      loop={item.loop}
+      muted
+      playsInline
+      style={{ objectFit: item.fit }}
+    />
+  );
+}
+
+export function MediaView({ item, playback, paused = false }: { item: MediaItem; playback?: Playback; paused?: boolean }) {
+  const url = useMediaUrl(item.kind === 'generated' || item.kind === 'audio' ? null : item.id);
   if (item.kind === 'generated') {
     return (
       <div className="media-fill">
@@ -138,21 +158,11 @@ export function MediaView({ item, muted = true, paused = false }: { item: MediaI
       </div>
     );
   }
-  if (!url) return <div className="media-fill" />;
+  if (!url || item.kind === 'audio') return <div className="media-fill" />;
   if (item.kind === 'image') {
     return <img className="media-fill" src={url} alt="" draggable={false} style={{ objectFit: item.fit }} />;
   }
-  return (
-    <video
-      className="media-fill"
-      src={url}
-      autoPlay={!paused}
-      loop={item.loop}
-      muted={muted || item.muted}
-      playsInline
-      style={{ objectFit: item.fit }}
-    />
-  );
+  return <VideoView item={item} url={url} playback={playback} paused={paused} />;
 }
 
 /** Small static preview of a media item for bins and pickers. */
