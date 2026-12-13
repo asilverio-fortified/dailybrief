@@ -1,9 +1,11 @@
 // Desktop shell. Serves the built app from a private app:// origin (so
 // IndexedDB and cross-window messaging behave exactly as in a browser), and
-// places output windows fullscreen on the displays chosen in Settings.
+// places output windows fullscreen on the displays chosen in Screens & Looks,
+// and hosts the network server that feeds outputs on other devices.
 const { app, BrowserWindow, ipcMain, net, protocol, screen, shell } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { startNetworkServer } = require('../server/network.cjs');
 
 const DEV_URL = process.env.STAGELIGHT_DEV_URL || null;
 const DIST = path.join(__dirname, '..', 'dist');
@@ -23,9 +25,16 @@ function appUrl(search = '') {
   return DEV_URL ? `${DEV_URL.replace(/\/$/, '')}/${search}` : `${APP_ORIGIN}/index.html${search}`;
 }
 
+/** The origin pages of the app send. (URL#origin is "null" for custom schemes, so it is spelled out.) */
+function appOrigin() {
+  return DEV_URL ? new URL(DEV_URL).origin : APP_ORIGIN;
+}
+
 function isAppUrl(url) {
   try {
-    return new URL(url).origin === new URL(appUrl()).origin;
+    const a = new URL(url);
+    const b = new URL(appUrl());
+    return a.protocol === b.protocol && a.host === b.host;
   } catch {
     return false;
   }
@@ -33,17 +42,48 @@ function isAppUrl(url) {
 
 function outputWindowOptions(url) {
   const params = new URL(url).searchParams;
-  const view = params.get('view');
   const displayId = params.has('display') ? Number(params.get('display')) : null;
   const display = screen.getAllDisplays().find((d) => d.id === displayId);
   const base = {
-    title: view === 'stage' ? 'Stagelight — Stage' : 'Stagelight — Audience',
+    title: 'Stagelight — Output',
     backgroundColor: '#000000',
     autoHideMenuBar: true,
     webPreferences,
   };
   if (!display) return { ...base, width: 1280, height: 720 };
   return { ...base, ...display.bounds, frame: false, fullscreen: true, alwaysOnTop: true, skipTaskbar: true };
+}
+
+// ------------------------------------------------------------ network ----
+
+let operatorWindow = null;
+let network = null; // { server, port } while running
+let networkQueue = Promise.resolve();
+
+async function stopNetwork() {
+  const running = network;
+  network = null;
+  if (running) await running.server.close().catch(() => {});
+}
+
+/** Brings the network server in line with the operator's settings. */
+async function setNetwork({ enabled, port }) {
+  const wanted = Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : 4680;
+  if (!enabled) {
+    await stopNetwork();
+    return { running: false, port: null, token: null, addresses: [], error: null };
+  }
+  if (!network || network.port !== wanted) {
+    await stopNetwork();
+    try {
+      const server = await startNetworkServer({ dist: DIST, port: wanted, host: '0.0.0.0', allowedOrigins: [appOrigin()] });
+      network = { server, port: wanted };
+    } catch (err) {
+      const error = err.code === 'EADDRINUSE' ? `port ${wanted} is already in use` : err.message;
+      return { running: false, port: wanted, token: null, addresses: [], error };
+    }
+  }
+  return { running: true, port: network.server.port, token: network.server.token, addresses: network.server.addresses(), error: null };
 }
 
 function createOperatorWindow() {
@@ -60,7 +100,7 @@ function createOperatorWindow() {
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     const view = isAppUrl(url) ? new URL(url).searchParams.get('view') : null;
-    if (view === 'audience' || view === 'stage') {
+    if (view === 'output') {
       return { action: 'allow', overrideBrowserWindowOptions: outputWindowOptions(url) };
     }
     if (/^https?:/.test(url)) void shell.openExternal(url);
@@ -73,9 +113,11 @@ function createOperatorWindow() {
   });
 
   win.on('closed', () => {
+    if (operatorWindow === win) operatorWindow = null;
     for (const w of BrowserWindow.getAllWindows()) w.close();
   });
 
+  operatorWindow = win;
   void win.loadURL(appUrl());
   return win;
 }
@@ -99,6 +141,16 @@ app.whenReady().then(() => {
     }));
   });
 
+  // Only the operator window may start the server or learn its operator token.
+  ipcMain.handle('stagelight:network:set', (event, opts) => {
+    const fromOperator =
+      operatorWindow && event.sender === operatorWindow.webContents && isAppUrl(event.senderFrame?.url ?? '');
+    if (!fromOperator) throw new Error('Not allowed from this window');
+    const next = networkQueue.then(() => setNetwork({ enabled: !!opts?.enabled, port: Number(opts?.port) }));
+    networkQueue = next.catch(() => {});
+    return next;
+  });
+
   createOperatorWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createOperatorWindow();
@@ -106,3 +158,12 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => app.quit());
+
+let quitting = false;
+app.on('before-quit', (event) => {
+  if (quitting || !network) return;
+  // Give the server a moment to close sockets and delete its relayed media.
+  event.preventDefault();
+  quitting = true;
+  void Promise.race([stopNetwork(), new Promise((r) => setTimeout(r, 1500))]).finally(() => app.quit());
+});

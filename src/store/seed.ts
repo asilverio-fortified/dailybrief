@@ -5,6 +5,7 @@ import { STAGE_H, STAGE_W } from '../types';
 import { parseSong } from '../lib/songParser';
 import { groupsFromParsed, newPresentation, presentationFromSong } from '../lib/presentation';
 import { defaultTextStyle, makeSlide, makeTextElement, uid } from '../lib/util';
+import { defaultLooks, defaultScreens, newPin } from '../lib/looks';
 
 const SONGS: { text: string; author: string }[] = [
   {
@@ -335,7 +336,7 @@ What God began, He will complete
   );
 
   return {
-    version: 1,
+    version: 2,
     presentations,
     playlists: [playlist],
     themes,
@@ -364,12 +365,15 @@ What God began, He will complete
       { id: uid(), name: 'Church Name', slide: logo },
       { id: uid(), name: 'Live Bug', slide: live },
     ],
+    screens: defaultScreens(),
+    looks: defaultLooks(themes),
     settings: {
       slideTransition: { type: 'dissolve', duration: 350 },
       mediaTransition: { type: 'dissolve', duration: 900 },
       thumbSize: 220,
       stage: { showClock: true, showNext: true, showNotes: true, timerId: null },
-      displays: { audience: null, stage: null },
+      lookId: 'look-default',
+      network: { enabled: false, port: 4680, remote: false, pin: newPin() },
       copyright: { enabled: true, licenseNumber: '' },
     },
   };

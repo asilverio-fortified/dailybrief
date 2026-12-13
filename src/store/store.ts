@@ -5,13 +5,14 @@ import type { Doc, ID, LiveState, MessageDef, Presentation, TimerRuntime } from 
 import { copyrightLine, flatten } from '../lib/presentation';
 import { STOPPED, elapsedMs, fillMessage } from '../lib/timers';
 import { uid } from '../lib/util';
+import { migrateDoc, resolveScreens } from '../lib/looks';
 import { seedDoc } from './seed';
 
 const DOC_KEY = 'stagelight:doc';
 
 export type View = 'show' | 'edit' | 'reflow' | 'bible';
 export type DockTab = 'media' | 'timers' | 'messages' | 'props';
-export type Dialog = null | 'import' | 'settings' | 'themes' | 'shortcuts';
+export type Dialog = null | 'import' | 'settings' | 'themes' | 'shortcuts' | 'screens';
 
 /** What the slide editor is editing: a presentation slide or a prop. */
 export type EditTarget = { kind: 'slide' } | { kind: 'prop'; propId: ID };
@@ -80,7 +81,23 @@ function emptyLive(doc: Doc): LiveState {
     slideTransition: doc.settings.slideTransition,
     mediaTransition: doc.settings.mediaTransition,
     stage: doc.settings.stage,
+    screens: resolveScreens(doc),
   };
+}
+
+/** Copies the output-facing parts of the document into the live state (no-op where nothing changed). */
+function syncLive(live: LiveState, doc: Doc, before: Doc | null): void {
+  live.timerDefs = doc.timers;
+  live.slideTransition = doc.settings.slideTransition;
+  live.mediaTransition = doc.settings.mediaTransition;
+  live.stage = doc.settings.stage;
+  // Routing only changes when screens, looks, themes or the active look do.
+  if (
+    !before || before.screens !== doc.screens || before.looks !== doc.looks ||
+    before.themes !== doc.themes || before.settings.lookId !== doc.settings.lookId
+  ) {
+    live.screens = resolveScreens(doc);
+  }
 }
 
 let lastEdit = { key: '', at: 0 };
@@ -122,12 +139,9 @@ export const useApp = create<AppState>()(
           if (s.past.length > 100) s.past.shift();
         }
         s.future = [];
-        // Output-facing settings ride along with the live state.
-        s.live.timerDefs = s.doc.timers;
-        s.live.slideTransition = s.doc.settings.slideTransition;
-        s.live.mediaTransition = s.doc.settings.mediaTransition;
-        s.live.stage = s.doc.settings.stage;
       });
+      const after = get().doc;
+      set((s) => syncLive(s.live, after, before));
     },
 
     undo: () => {
@@ -137,8 +151,9 @@ export const useApp = create<AppState>()(
       set((s) => {
         s.future.push(doc as never);
         s.doc = s.past.pop()!;
-        s.live.timerDefs = s.doc.timers;
       });
+      const after = get().doc;
+      set((s) => syncLive(s.live, after, doc));
     },
 
     redo: () => {
@@ -148,8 +163,9 @@ export const useApp = create<AppState>()(
       set((s) => {
         s.past.push(doc as never);
         s.doc = s.future.pop()!;
-        s.live.timerDefs = s.doc.timers;
       });
+      const after = get().doc;
+      set((s) => syncLive(s.live, after, doc));
     },
 
     setUI: (patch) => set((s) => void Object.assign(s.ui, patch)),
@@ -330,14 +346,14 @@ export const useApp = create<AppState>()(
 
 /** Loads the saved document (or keeps the seed) and starts autosaving. */
 export async function initStore(): Promise<void> {
-  let saved: Doc | undefined;
+  let saved: unknown;
   try {
-    saved = await idbGet<Doc>(DOC_KEY);
+    saved = await idbGet<unknown>(DOC_KEY);
   } catch {
     saved = undefined;
   }
   useApp.setState((s) => {
-    const doc = saved && saved.version === 1 ? saved : s.doc;
+    const doc = migrateDoc(saved) ?? s.doc;
     const playlist = doc.playlists[0] ?? null;
     const firstItem = playlist?.items.find((i) => i.type === 'presentation');
     const presentationId =

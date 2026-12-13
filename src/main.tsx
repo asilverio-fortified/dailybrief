@@ -8,16 +8,27 @@ import '@fontsource/bebas-neue';
 import './styles.css';
 import { App } from './App';
 import { OutputWindow } from './OutputWindow';
+import { RemoteApp } from './RemoteApp';
+import { getRoute } from './route';
+import { setNetworkMediaMode } from './store/mediaStore';
 import { initStore } from './store/store';
 
-const view = new URLSearchParams(window.location.search).get('view');
+const route = getRoute();
 const root = createRoot(document.getElementById('root')!);
 
-if (view === 'audience' || view === 'stage') {
+if (route.kind === 'output') {
   document.body.classList.add('is-output');
+  setNetworkMediaMode(route.network);
   root.render(
     <StrictMode>
-      <OutputWindow screen={view} />
+      <OutputWindow screenId={route.screenId} network={route.network} />
+    </StrictMode>,
+  );
+} else if (route.kind === 'remote') {
+  document.body.classList.add('is-remote');
+  root.render(
+    <StrictMode>
+      <RemoteApp />
     </StrictMode>,
   );
 } else {

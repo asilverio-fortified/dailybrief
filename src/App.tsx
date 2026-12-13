@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useApp } from './store/store';
-import { startBroadcast, type ScreenKind } from './store/sync';
+import { startBroadcast } from './store/sync';
+import { startNetwork } from './store/network';
 import { Toolbar } from './features/Toolbar';
 import { Sidebar } from './features/Sidebar';
 import { ShowView } from './features/ShowView';
@@ -10,6 +11,7 @@ import { BibleView } from './features/BibleView';
 import { PreviewPanel } from './features/PreviewPanel';
 import { Dock } from './features/Dock';
 import { ImportDialog, SettingsDialog, ShortcutsDialog, ThemesDialog } from './features/Dialogs';
+import { ScreensDialog } from './features/ScreensDialog';
 
 const CLEAR_KEYS: Record<string, 'all' | 'slide' | 'media' | 'props' | 'messages'> = {
   F1: 'all', F2: 'slide', F3: 'media', F4: 'props', F5: 'messages',
@@ -104,11 +106,13 @@ function useFollowLive() {
 export function App() {
   const view = useApp((s) => s.ui.view);
   const dialog = useApp((s) => s.ui.dialog);
-  const [outputs, setOutputs] = useState<Record<ScreenKind, number>>({ audience: 0, stage: 0 });
+  // Output windows open on this machine, per screen id.
+  const [outputs, setOutputs] = useState<Record<string, number>>({});
 
   useGlobalShortcuts();
   useFollowLive();
   useEffect(() => startBroadcast(setOutputs), []);
+  useEffect(() => startNetwork(), []);
 
   return (
     <div className={`app view-${view}`}>
@@ -123,6 +127,7 @@ export function App() {
       {dialog === 'import' && <ImportDialog />}
       {dialog === 'themes' && <ThemesDialog />}
       {dialog === 'settings' && <SettingsDialog />}
+      {dialog === 'screens' && <ScreensDialog />}
       {dialog === 'shortcuts' && <ShortcutsDialog />}
     </div>
   );

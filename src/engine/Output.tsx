@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { LiveState, Slide } from '../types';
+import type { LiveScreen, LiveState, Slide } from '../types';
 import { STAGE_H, STAGE_W } from '../types';
 import { hasLiveTokens, resolveTokens, timerSeconds, timerText } from '../lib/timers';
 import { formatClock, slideText } from '../lib/util';
+import { ALL_LAYERS, themedSlide } from '../lib/looks';
 import { MediaView, SlideView } from './SlideView';
 import { useNow } from './Stage';
 
@@ -30,7 +31,9 @@ export function CrossFade({ k, duration, mode = 'cross', children }: {
   if (k !== cur) {
     const out = cur !== null && duration > 0 ? [{ key: cur, node: lastNode.current }] : [];
     setCur(k);
-    setLeaving(duration > 0 ? [...leaving.slice(-1), ...out] : []);
+    // Content can leave, return and leave again within one fade; keep one copy of each.
+    const still = leaving.slice(-1).filter((l) => l.key !== cur && l.key !== k);
+    setLeaving(duration > 0 ? [...still, ...out] : []);
   }
 
   useEffect(() => {
@@ -82,35 +85,58 @@ function MessageBanner({ live }: { live: LiveState }) {
   );
 }
 
-/** The composited audience output: media → slide → props → messages. */
-export function OutputView({ live, muted = false, paused = false }: { live: LiveState; muted?: boolean; paused?: boolean }) {
+const EVERYTHING: Pick<LiveScreen, 'layers' | 'theme' | 'background'> = { layers: ALL_LAYERS, theme: null, background: 'black' };
+
+/**
+ * The composited audience output: media → slide → props → messages. `screen`
+ * is that screen's routing from the active look: which layers it receives,
+ * an optional theme override for slide text, and its base (black, chroma
+ * green, or transparent for keying over video).
+ */
+export function OutputView({ live, screen = EVERYTHING, muted = false, paused = false, preview = false }: {
+  live: LiveState;
+  screen?: Pick<LiveScreen, 'layers' | 'theme' | 'background'>;
+  muted?: boolean;
+  paused?: boolean;
+  /** Operator preview: draw a checkerboard where the output is transparent. */
+  preview?: boolean;
+}) {
   const st = live.slideTransition;
   const mt = live.mediaTransition;
   const slideMs = st.type === 'cut' ? 0 : st.duration;
   const mediaMs = mt.type === 'cut' ? 0 : mt.duration;
   const tokens = { timerDefs: live.timerDefs, timers: live.timers };
-  const propsKey = live.props.length ? live.props.map((p) => p.id).join('+') : null;
+  const { layers, theme } = screen;
+
+  const media = layers.media ? live.media : null;
+  const slide = layers.slide ? live.slide : null;
+  const props = layers.props ? live.props : [];
+  const message = layers.messages ? live.message : null;
+  const propsKey = props.length ? props.map((p) => p.id).join('+') : null;
 
   return (
-    <div className="output" style={{ width: STAGE_W, height: STAGE_H }}>
+    <div
+      className={`output bg-${screen.background} ${preview && screen.background === 'transparent' ? 'checker-full' : ''}`}
+      style={{ width: STAGE_W, height: STAGE_H }}
+    >
       <div className="layer">
-        <CrossFade k={live.media?.key ?? null} duration={mediaMs} mode="over">
-          {live.media && <MediaView item={live.media.item} muted={muted} paused={paused} />}
+        <CrossFade k={media?.key ?? null} duration={mediaMs} mode="over">
+          {media && <MediaView item={media.item} muted={muted} paused={paused} />}
         </CrossFade>
       </div>
       <div className="layer">
-        <CrossFade k={live.slide?.key ?? null} duration={slideMs}>
-          {live.slide && (
+        <CrossFade k={slide?.key ?? null} duration={slideMs}>
+          {slide && (
             <>
-              <SlideView slide={live.slide.slide} tokens={tokens} />
-              {live.slide.copyright && <div className="copyright-line">{live.slide.copyright}</div>}
+              <SlideView slide={theme ? themedSlide(slide.slide, theme) : slide.slide} tokens={tokens} />
+              {slide.copyright && !theme && <div className="copyright-line">{slide.copyright}</div>}
             </>
           )}
         </CrossFade>
       </div>
       <div className="layer">
         <CrossFade k={propsKey} duration={300}>
-          {live.props.map((p) => (
+          {props.map((p) => (
             <div key={p.id} className="layer-item">
               <SlideView slide={p.slide} tokens={tokens} />
             </div>
@@ -118,8 +144,8 @@ export function OutputView({ live, muted = false, paused = false }: { live: Live
         </CrossFade>
       </div>
       <div className="layer">
-        <CrossFade k={live.message?.key ?? null} duration={300}>
-          {live.message && <MessageBanner live={live} />}
+        <CrossFade k={message?.key ?? null} duration={300}>
+          {message && <MessageBanner live={live} />}
         </CrossFade>
       </div>
     </div>

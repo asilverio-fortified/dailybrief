@@ -63,13 +63,29 @@ export function FitStage({ children, className, padding = 0 }: {
   );
 }
 
+let clockOffset = 0;
+
+/**
+ * Network outputs run on other devices whose clocks may be seconds off. The
+ * operator's clock is the reference: timers and the stage clock are rendered
+ * at "local time + offset". Small corrections are ignored to avoid jitter.
+ */
+export function setClockOffset(ms: number): void {
+  if (Math.abs(ms - clockOffset) > 150) clockOffset = ms;
+}
+
+/** The current time on the operator's clock. */
+export function liveNow(): number {
+  return Date.now() + clockOffset;
+}
+
 /** Re-renders on an interval while `active`; returns the current time. */
 export function useNow(active: boolean, intervalMs = 250): number {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(liveNow);
   useEffect(() => {
     if (!active) return;
-    setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), intervalMs);
+    setNow(liveNow());
+    const t = setInterval(() => setNow(liveNow()), intervalMs);
     return () => clearInterval(t);
   }, [active, intervalMs]);
   return now;

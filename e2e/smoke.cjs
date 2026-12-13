@@ -74,13 +74,13 @@ const PNG = Buffer.from(
   await cells().first().click();
   check((await page.locator('.slide-cell.live').count()) === 1, 'clicked slide is marked live');
 
-  const [audience] = await Promise.all([ctx.waitForEvent('page'), page.getByRole('button', { name: /Audience/ }).click()]);
+  const [audience] = await Promise.all([ctx.waitForEvent('page'), page.locator('.output-btn', { hasText: 'Main' }).click()]);
   watch(audience, 'audience');
   await audience.setViewportSize({ width: 1280, height: 720 });
   const audText = () => audience.locator('.output .layer').nth(1).innerText();
   check(!!(await until(async () => /Amazing grace/.test(await audText()))), 'audience shows the live slide');
   check(!!(await until(() => audience.locator('.media-generated').count())), 'audience shows the media background');
-  check(!!(await until(() => page.locator('.output-btn.on', { hasText: 'Audience' }).count())), 'toolbar shows the audience output as connected');
+  check(!!(await until(() => page.locator('.output-btn.on', { hasText: 'Main' }).count())), 'toolbar shows the Main output as connected');
   check(/John Newton/.test(await audience.locator('.copyright-line').innerText()), 'song credit shows on the first slide');
   await audience.waitForTimeout(500);
   await shot(audience, 'audience-lyrics');
@@ -96,8 +96,60 @@ const PNG = Buffer.from(
   await page.keyboard.press('ArrowLeft');
   check(!!(await until(async () => /safe thus far/.test(await audText()))), '← goes back');
 
+  step('Looks: a second screen with its own routing');
+  const [stream] = await Promise.all([ctx.waitForEvent('page'), page.locator('.output-btn', { hasText: 'Stream' }).click()]);
+  watch(stream, 'stream');
+  await stream.setViewportSize({ width: 1280, height: 720 });
+  const streamText = () => stream.locator('.output .layer').nth(1).innerText();
+  const textTop = (p) => p.evaluate(() => {
+    const el = document.querySelector('.output .fade-in .slide-text, .output .layer-item:last-child .slide-text');
+    return el ? el.getBoundingClientRect().top / window.innerHeight : -1;
+  });
+  check(!!(await until(async () => /safe thus far/.test(await streamText()))), 'stream screen shows the live lyrics');
+  check((await stream.locator('.media-generated').count()) === 0, 'stream screen gets no media background');
+  check((await audience.locator('.media-generated').count()) === 1, 'main screen still has the background');
+  check(!!(await until(async () => (await textTop(stream)) > 0.6)), 'stream lyrics sit in the lower third', String(await textTop(stream)));
+  check((await textTop(audience)) < 0.5, 'main lyrics stay full screen', String(await textTop(audience)));
+  check(await stream.evaluate(() => document.body.classList.contains('is-transparent') && getComputedStyle(document.querySelector('.output')).backgroundColor === 'rgba(0, 0, 0, 0)'), 'stream screen is transparent for keying');
+  await stream.waitForTimeout(400);
+  await shot(stream, 'stream-lower-third');
+  const alpha = await stream.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: 4, height: 4 } });
+  fs.writeFileSync(path.join(OUT, 'stream-corner.png'), alpha);
+  // PNG with an alpha channel: colour type 6 at byte 25, and the corner must not be painted.
+  const painted = await stream.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+  check(alpha[25] === 6 && painted === 'light', 'nothing opaque is painted behind a transparent screen', `colour type ${alpha[25]}, scheme ${painted}`);
+
+  await page.getByRole('tab', { name: 'Stream' }).click();
+  check((await page.locator('.preview-stage .output.checker-full').count()) === 1, 'operator can preview the stream screen');
+  check((await page.locator('.preview-stage .media-generated').count()) === 0, 'the preview matches that screen (no media)');
+  await page.waitForTimeout(500);
+  await shot(page, 'operator-stream-preview');
+  await page.getByLabel('Look', { exact: true }).selectOption({ label: 'Full Screen Everywhere' });
+  check(!!(await until(() => stream.locator('.media-generated').count())), 'switching look sends media to the stream');
+  check(!!(await until(async () => (await textTop(stream)) < 0.5)), 'switching look makes stream lyrics full screen');
+  await page.getByLabel('Look', { exact: true }).selectOption({ label: 'Room + Stream Lower Thirds' });
+  check(!!(await until(async () => (await stream.locator('.media-generated').count()) === 0, 3000)), 'switching back removes it again');
+  await page.getByRole('tab', { name: 'Main' }).click();
+
+  await page.getByRole('button', { name: 'Screens and Looks', exact: true }).click();
+  await page.getByLabel('Stream: Slides').uncheck();
+  check(!!(await until(async () => (await streamText()).trim() === '', 3000)), 'turning off a layer in the look removes it from that screen');
+  check(/safe thus far/.test(await audText()), 'other screens are unaffected');
+  await page.getByLabel('Stream: Slides').check();
+  check(!!(await until(async () => /safe thus far/.test(await streamText()))), 'turning it back on restores it');
+  await page.getByRole('button', { name: 'Audience screen' }).click();
+  check(!!(await until(() => page.locator('.output-btn', { hasText: 'Screen 3' }).count())), 'a new screen gets its own output button');
+  await shot(page, 'screens-and-looks');
+  await page.getByRole('button', { name: 'Delete Screen 3' }).click();
+  check((await page.locator('.output-btn', { hasText: 'Screen 3' }).count()) === 0, 'deleting the screen removes it');
+  await page.keyboard.press('Escape');
+  await page.locator('.output-btn', { hasText: 'Stream' }).click();
+  check(!!(await until(() => stream.isClosed())), 'toolbar button closes the stream window');
+  const [stream2] = await Promise.all([ctx.waitForEvent('page'), page.locator('.output-btn', { hasText: 'Stream' }).click()]);
+  watch(stream2, 'stream');
+
   step('Stage display');
-  const [stage] = await Promise.all([ctx.waitForEvent('page'), page.getByRole('button', { name: /^Stage/ }).click()]);
+  const [stage] = await Promise.all([ctx.waitForEvent('page'), page.locator('.output-btn', { hasText: 'Stage' }).click()]);
   watch(stage, 'stage');
   await stage.setViewportSize({ width: 1280, height: 720 });
   check(!!(await until(async () => /safe thus far/.test(await stage.locator('.stage-current').innerText()))), 'stage shows current lyrics');
@@ -245,7 +297,7 @@ const PNG = Buffer.from(
   await page.waitForSelector('.sidebar .side-row');
   await page.locator('.sidebar .side-row', { hasText: 'Library' }).first().click();
   check(!!(await until(() => page.locator('.sidebar .side-row', { hasText: 'Test Song' }).count())), 'library survives a reload');
-  check(!!(await until(() => page.locator('.output-btn.on').count().then((n) => n === 2), 5000)), 'outputs reconnect after an operator reload');
+  check(!!(await until(() => page.locator('.output-btn.on').count().then((n) => n === 3), 5000)), 'outputs reconnect after an operator reload');
   await dockTab('Media');
   check((await page.locator('.media-cell', { hasText: 'red' }).count()) === 1, 'imported media survives a reload');
 

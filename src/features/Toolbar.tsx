@@ -1,6 +1,7 @@
-import { BookOpen, Keyboard, MonitorPlay, MonitorSpeaker, Palette, Pencil, Plus, Presentation, Redo2, Settings, Type, Undo2 } from 'lucide-react';
+import { BookOpen, Keyboard, Layers, MonitorPlay, MonitorSpeaker, Palette, Pencil, Plus, Presentation, Redo2, Settings, Type, Undo2 } from 'lucide-react';
 import { useApp, type View } from '../store/store';
-import type { ScreenKind } from '../store/sync';
+import { useNet } from '../store/network';
+import type { Screen } from '../types';
 import { closeOutput, openOutput } from '../outputs';
 import { APP_NAME } from '../lib/util';
 
@@ -11,16 +12,17 @@ const VIEWS: { id: View; label: string; icon: typeof Pencil }[] = [
   { id: 'bible', label: 'Bible', icon: BookOpen },
 ];
 
-export function Toolbar({ outputs }: { outputs: Record<ScreenKind, number> }) {
+export function Toolbar({ outputs }: { outputs: Record<string, number> }) {
   const view = useApp((s) => s.ui.view);
   const canUndo = useApp((s) => s.past.length > 0);
   const canRedo = useApp((s) => s.future.length > 0);
-  const displays = useApp((s) => s.doc.settings.displays);
+  const screens = useApp((s) => s.doc.screens);
+  const network = useNet((s) => s.clients);
   const { setUI, undo, redo } = useApp.getState();
 
-  const toggleOutput = (screen: ScreenKind) => {
-    if (outputs[screen] > 0) closeOutput(screen);
-    else if (!openOutput(screen, displays[screen])) {
+  const toggleOutput = (screen: Screen) => {
+    if (outputs[screen.id] > 0) closeOutput(screen.id);
+    else if (!openOutput(screen)) {
       alert('The output window was blocked. Allow pop-ups for this page and try again.');
     }
   };
@@ -57,25 +59,30 @@ export function Toolbar({ outputs }: { outputs: Record<ScreenKind, number> }) {
 
       <span className="grow" />
 
-      <button
-        className={`btn output-btn ${outputs.audience > 0 ? 'on' : ''}`}
-        onClick={() => toggleOutput('audience')}
-        title={outputs.audience > 0 ? 'Close the audience output' : 'Open the audience output'}
-      >
-        <MonitorPlay size={15} />
-        Audience
-        <span className="dot" />
-      </button>
-      <button
-        className={`btn output-btn ${outputs.stage > 0 ? 'on' : ''}`}
-        onClick={() => toggleOutput('stage')}
-        title={outputs.stage > 0 ? 'Close the stage display' : 'Open the stage display'}
-      >
-        <MonitorSpeaker size={15} />
-        Stage
-        <span className="dot" />
-      </button>
-
+      <div className="output-btns">
+        {screens.map((screen) => {
+          const local = outputs[screen.id] ?? 0;
+          const remote = network[screen.id] ?? 0;
+          const Icon = screen.kind === 'stage' ? MonitorSpeaker : MonitorPlay;
+          return (
+            <button
+              key={screen.id}
+              className={`btn output-btn ${local > 0 ? 'on' : ''} ${remote > 0 ? 'net' : ''}`}
+              onClick={() => toggleOutput(screen)}
+              title={
+                (local > 0 ? `Close the ${screen.name} window` : `Open ${screen.name} in a window`) +
+                (remote > 0 ? ` · ${remote} on the network` : '')
+              }
+            >
+              <Icon size={15} />
+              {screen.name}
+              {remote > 0 && <span className="net-count" aria-label={`${remote} network outputs`}>{remote}</span>}
+              <span className="dot" />
+            </button>
+          );
+        })}
+      </div>
+      <button className="icon-btn" onClick={() => setUI({ dialog: 'screens' })} title="Screens & Looks" aria-label="Screens and Looks"><Layers size={16} /></button>
       <button className="icon-btn" onClick={() => setUI({ dialog: 'shortcuts' })} title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><Keyboard size={16} /></button>
       <button className="icon-btn" onClick={() => setUI({ dialog: 'settings' })} title="Settings" aria-label="Settings"><Settings size={16} /></button>
     </header>

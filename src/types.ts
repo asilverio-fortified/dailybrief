@@ -177,6 +177,40 @@ export interface Transition {
   duration: number; // ms
 }
 
+/** A physical or virtual output. Audience screens are composited from layers; stage screens show the confidence monitor. */
+export interface Screen {
+  id: ID;
+  name: string;
+  kind: 'audience' | 'stage';
+  /** What an audience screen shows where no layer draws. "transparent" keys over video in streaming software. */
+  background: 'black' | 'transparent' | 'green';
+  /** Desktop display id to open fullscreen on; null = a normal window. */
+  display: number | null;
+}
+
+/** How one audience screen is fed within a look. */
+export interface ScreenLook {
+  layers: Record<LayerId, boolean>;
+  /** Restyle slide text with this theme on this screen only (e.g. lower thirds). */
+  themeId: ID | null;
+}
+
+/** A named routing preset: which layers reach which screen, and in what style. */
+export interface Look {
+  id: ID;
+  name: string;
+  screens: Record<ID, ScreenLook>;
+}
+
+export interface NetworkSettings {
+  /** Serve outputs to other devices on the local network. */
+  enabled: boolean;
+  port: number;
+  /** Allow the phone remote (protected by the PIN). */
+  remote: boolean;
+  pin: string;
+}
+
 export interface Settings {
   slideTransition: Transition;
   mediaTransition: Transition;
@@ -187,13 +221,14 @@ export interface Settings {
     showNotes: boolean;
     timerId: ID | null;
   };
-  /** Electron display ids for each output, null = let the OS decide. */
-  displays: { audience: number | null; stage: number | null };
+  /** The look currently routing layers to screens. */
+  lookId: ID;
+  network: NetworkSettings;
   copyright: { enabled: boolean; licenseNumber: string };
 }
 
 export interface Doc {
-  version: 1;
+  version: 2;
   presentations: Record<ID, Presentation>;
   playlists: Playlist[];
   themes: Theme[];
@@ -201,6 +236,8 @@ export interface Doc {
   timers: TimerDef[];
   messages: MessageDef[];
   props: PropDef[];
+  screens: Screen[];
+  looks: Look[];
   settings: Settings;
 }
 
@@ -239,4 +276,23 @@ export interface LiveState {
   slideTransition: Transition;
   mediaTransition: Transition;
   stage: Settings['stage'];
+  /** Per-screen routing resolved from the active look. */
+  screens: Record<ID, LiveScreen>;
+}
+
+/** One screen's resolved configuration, as sent to outputs. */
+export interface LiveScreen {
+  name: string;
+  kind: Screen['kind'];
+  background: Screen['background'];
+  layers: Record<LayerId, boolean>;
+  theme: Theme | null;
+}
+
+/** What the phone remote needs to drive the open presentation. */
+export interface Deck {
+  presentationId: ID | null;
+  title: string;
+  slides: { text: string; group: string; color: string; enabled: boolean }[];
+  items: { id: ID; title: string; header: boolean; active: boolean }[];
 }

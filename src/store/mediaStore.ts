@@ -13,10 +13,22 @@ export const deleteBlob = (id: ID) => {
   return del(id, blobs);
 };
 
-const urlCache = new Map<ID, Promise<string | null>>();
+export const getBlob = (id: ID) => get<Blob>(id, blobs);
 
-/** Object URL for a stored media blob (cached per window). */
+const urlCache = new Map<ID, Promise<string | null>>();
+let networkMedia = false;
+
+/**
+ * Outputs on other devices have no local media store; they fetch files from
+ * the network server, which pulls them from the operator on first use.
+ */
+export function setNetworkMediaMode(on: boolean): void {
+  networkMedia = on;
+}
+
+/** URL for a media item: an object URL for the stored blob, or a server URL on network outputs. */
 export function mediaUrl(id: ID): Promise<string | null> {
+  if (networkMedia) return Promise.resolve(`/media/${encodeURIComponent(id)}`);
   let p = urlCache.get(id);
   if (!p) {
     p = get<Blob>(id, blobs)

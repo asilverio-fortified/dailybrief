@@ -14,6 +14,7 @@ browser.
 npm install
 npm run dev          # browser: http://localhost:5173
 npm run desktop      # desktop app (builds first)
+npm run serve        # no desktop app: build, then serve operator + network outputs
 ```
 
 The first launch loads a demo library (public-domain hymns, a sermon, a
@@ -33,12 +34,33 @@ content* brings it back.
   button (`F1` clears all, `F2`–`F5` clear one layer)
 - Cut or dissolve transitions for slides and media
 
-**Outputs**
-- Audience window and stage-display window (current + next lyrics, clock,
-  timer, slide notes, operator-to-stage message)
-- Any number of output windows stay in sync and reconnect if the operator
-  window reloads
-- Desktop app pins each output fullscreen to a chosen display
+**Screens and Looks**
+- Any number of screens: audience screens (the layered output) and stage
+  displays (current + next lyrics, clock, timer, slide notes,
+  operator-to-stage message). The demo starts with *Main*, *Stream* and *Stage*
+- A **Look** decides, per audience screen, which layers it receives and
+  whether slide text is restyled with a theme — e.g. full-screen lyrics over
+  the background in the room while the stream gets lower-third lyrics and no
+  background. Switch looks live from the preview panel
+- A screen's base can be black, chroma green or truly transparent, so a
+  browser source in streaming software keys lyrics straight over the camera
+- Preview any audience screen from the operator window
+- Output windows stay in sync and reconnect if the operator window reloads;
+  the desktop app pins each screen fullscreen to a chosen display
+
+**Network outputs and remote**
+- Settings → Network shares every screen with other devices on the local
+  network: `http://<this-computer>:4680/stage` on a tablet, `/stream` as a
+  browser source, `/main` on another machine. Addresses and QR codes are listed
+  in Settings; add `?clean` to hide on-screen hints
+- Imported images and videos are relayed to those devices on demand; timers
+  and the clock follow the operator's computer
+- Phone remote at `/remote`: next/previous, tap any slide, switch playlist
+  item, clear layers, send a stage message
+- Off by default. Outputs are view-only; only the operator window can publish;
+  the remote is a separate switch and needs the PIN shown in Settings (wrong
+  PINs are rate-limited). Meant for a trusted local network — do not expose
+  the port to the internet
 
 **Content**
 - New presentation from pasted lyrics: detects section labels, title and CCLI
@@ -66,26 +88,35 @@ Keyboard shortcuts are listed in the app (keyboard icon in the toolbar).
 | --- | --- |
 | `src/types.ts` | Document model. All geometry is in 1920×1080 output pixels |
 | `src/store/store.ts` | App state (Zustand + Immer): document, undo history, live state |
-| `src/store/sync.ts` | Operator → output messaging (`BroadcastChannel`) |
+| `src/store/sync.ts` | Operator → output messaging: `BroadcastChannel` on this machine, WebSocket for other devices |
+| `src/store/network.ts` | Operator side of the network server: publish state, relay media, run remote commands |
+| `src/lib/looks.ts` | Screens and looks: per-screen routing, theme overrides, document migration |
+| `src/route.ts` | What a window is: operator, an output (`?view=output&screen=…` or `/<screen>`), or the remote |
+| `server/network.cjs` | HTTP + WebSocket server for network outputs (hosted by the desktop app, or run by `npm run serve`) |
 | `src/store/mediaStore.ts` | Media blobs in IndexedDB, shared by every window |
 | `src/engine/` | Renderers: scaled stage, slide view, layered output, stage display |
 | `src/features/` | Operator UI: sidebar, slide grid, preview, dock, editors, dialogs |
 | `src/lib/` | Pure logic: song parser, scripture lookup, timers, document operations |
-| `electron/` | Desktop shell: private `app://` origin, display placement |
+| `electron/` | Desktop shell: private `app://` origin, display placement, hosts the network server |
 
 The operator window owns the truth and broadcasts one self-contained
-`LiveState` object whenever it changes; output windows are stateless
-renderers of that object. That boundary is what later features plug into — a
-network bridge can carry the same messages to tablets, a browser source in
-streaming software, or a second machine.
+`LiveState` object whenever it changes — including each screen's resolved
+routing — and outputs are stateless renderers of that object. The same
+messages travel over a `BroadcastChannel` to windows on this machine and over
+a WebSocket to other devices.
+
+With `npm run serve` (no desktop app), open the operator screen at
+`http://localhost:4680/` on the serving machine; other devices use the
+addresses it prints.
 
 ## Tests
 
 ```bash
-npm test             # unit tests (parser, scripture, timers, document ops)
+npm test             # unit tests (parser, scripture, timers, document ops, looks)
 npm run dev          # then, in another terminal:
-npm run e2e          # drives the operator UI and checks both outputs
-npm run e2e:desktop  # same round trip through the Electron shell
+npm run e2e          # drives the operator UI and checks every output window
+npm run e2e:network  # network outputs, media relay, phone remote, server hardening
+npm run e2e:desktop  # round trip through the Electron shell, incl. hosted network outputs
 ```
 
 The end-to-end scripts need Playwright (`npm i -D playwright`); on a headless
@@ -94,10 +125,7 @@ machine run the desktop one under `xvfb-run`.
 ## Roadmap
 
 Next (parity):
-- Looks — per-screen layer routing (e.g. lower-third lyrics with alpha for the
-  stream while the room sees full-screen)
-- Network outputs and remote: stage display and remote control on any device on
-  the LAN; browser-source / NDI output for streaming
+- NDI / SDI output with alpha (today the stream feed is a browser source)
 - Import from ProPresenter (`.pro` / playlists), OpenLyrics, ChordPro; Planning
   Center services
 - Foreground video with transport, audio bin, announcement loop layer, masks

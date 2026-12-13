@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight, Send } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Send, SlidersHorizontal } from 'lucide-react';
 import { useApp } from '../store/store';
 import { FitStage } from '../engine/Stage';
 import { OutputView, StageView } from '../engine/Output';
@@ -23,20 +23,51 @@ function ClearButton({ label, hotkey, active, onClick, all }: {
 export function PreviewPanel() {
   const live = useApp((s) => s.live);
   const settings = useApp((s) => s.doc.settings);
-  const { clear, next, prev, setStageMessage, edit } = useApp.getState();
+  const screens = useApp((s) => s.doc.screens);
+  const looks = useApp((s) => s.doc.looks);
+  const { clear, next, prev, setStageMessage, edit, setUI } = useApp.getState();
   const [draft, setDraft] = useState('');
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const audience = screens.filter((sc) => sc.kind === 'audience');
+  const shown = audience.find((sc) => sc.id === previewId) ?? audience[0];
   const [showStage, setShowStage] = useState(true);
   const anything = !!(live.slide || live.media || live.props.length || live.message);
 
   return (
     <aside className="preview-panel">
       <div className="panel-label">
-        <span>Audience</span>
+        {audience.length > 1 ? (
+          <div className="seg preview-tabs" role="tablist" aria-label="Preview screen">
+            {audience.map((sc) => (
+              <button key={sc.id} role="tab" aria-selected={sc.id === shown.id} className={sc.id === shown.id ? 'on' : ''} onClick={() => setPreviewId(sc.id)}>
+                {sc.name}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span>{shown?.name ?? 'Audience'}</span>
+        )}
         {live.slide ? <span className="badge live">LIVE</span> : <span className="badge">CLEAR</span>}
       </div>
       <FitStage className="preview-stage">
-        <OutputView live={live} muted />
+        <OutputView key={shown?.id} live={live} screen={shown ? live.screens[shown.id] : undefined} muted preview />
       </FitStage>
+
+      <div className="look-row">
+        <span className="panel-sub">Look</span>
+        <select
+          aria-label="Look"
+          value={settings.lookId}
+          onChange={(e) => edit((d) => void (d.settings.lookId = e.target.value))}
+        >
+          {looks.map((l) => (
+            <option key={l.id} value={l.id}>{l.name}</option>
+          ))}
+        </select>
+        <button className="icon-btn" title="Screens & Looks" aria-label="Edit screens and looks" onClick={() => setUI({ dialog: 'screens' })}>
+          <SlidersHorizontal size={15} />
+        </button>
+      </div>
 
       <div className="clear-row">
         <ClearButton all label="Clear All" hotkey="F1" active={anything} onClick={() => clear('all')} />

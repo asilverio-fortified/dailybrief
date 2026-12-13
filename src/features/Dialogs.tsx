@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import type { Doc, Presentation, Theme } from '../types';
+import type { Presentation, Theme } from '../types';
 import { resetToDemo, useApp } from '../store/store';
 import { parseSong } from '../lib/songParser';
 import { newPresentation, presentationFromSong } from '../lib/presentation';
 import { APP_NAME, clone, cloneSlide, downloadText, FONT_FAMILIES, fontLabel, makeSlide, uid } from '../lib/util';
-import { isDesktop, listDisplays, type DisplayInfo } from '../outputs';
+import { migrateDoc } from '../lib/looks';
+import { NetworkPanel } from './NetworkPanel';
 import { ScaledStage } from '../engine/Stage';
 import { SlideView } from '../engine/SlideView';
 import { ColorField, InlineEdit, Modal, NumberField, Toggle } from './ui';
@@ -264,44 +265,18 @@ export function ThemesDialog() {
 export function SettingsDialog() {
   const settings = useApp((s) => s.doc.settings);
   const { edit, setUI, replaceDoc } = useApp.getState();
-  const [displays, setDisplays] = useState<DisplayInfo[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
-  const desktop = isDesktop();
-
-  useEffect(() => {
-    void listDisplays().then(setDisplays);
-  }, []);
-
-  const displaySelect = (which: 'audience' | 'stage') => (
-    <label className="field">
-      <span>{which === 'audience' ? 'Audience screen' : 'Stage screen'}</span>
-      <select
-        value={settings.displays[which] ?? ''}
-        onChange={(e) => edit((d) => void (d.settings.displays[which] = e.target.value === '' ? null : Number(e.target.value)))}
-      >
-        <option value="">Windowed (choose later)</option>
-        {displays.map((d, i) => (
-          <option key={d.id} value={d.id}>
-            Display {i + 1} — {d.label || `${d.width}×${d.height}`}{d.primary ? ' (main)' : ''}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
 
   return (
-    <Modal title="Settings" onClose={() => setUI({ dialog: null })} width={620}>
+    <Modal title="Settings" onClose={() => setUI({ dialog: null })} width={660}>
       <h3 className="form-title">Screens</h3>
-      {desktop ? (
-        <div className="form-grid">
-          {displaySelect('audience')}
-          {displaySelect('stage')}
-        </div>
-      ) : (
-        <p className="hint">
-          Running in a browser: open an output from the toolbar, drag its window onto the projector or stage monitor, then double-click it to go fullscreen. The desktop app can pin each output to a display automatically.
-        </p>
-      )}
+      <div className="row">
+        <p className="hint grow">Add screens, pin them to displays and choose what each one shows.</p>
+        <button className="btn" onClick={() => setUI({ dialog: 'screens' })}>Screens &amp; Looks…</button>
+      </div>
+
+      <h3 className="form-title">Network</h3>
+      <NetworkPanel />
 
       <h3 className="form-title">Stage display</h3>
       <div className="row wrap">
@@ -367,8 +342,8 @@ export function SettingsDialog() {
             e.target.value = '';
             if (!file) return;
             try {
-              const doc = JSON.parse(await file.text()) as Doc;
-              if (doc.version !== 1 || !doc.presentations || !Array.isArray(doc.playlists)) throw new Error('Not a library backup');
+              const doc = migrateDoc(JSON.parse(await file.text()));
+              if (!doc) throw new Error('Not a library backup');
               if (confirm('Replace the current library with this backup?')) replaceDoc(doc);
             } catch (err) {
               alert(`Could not restore: ${(err as Error).message}`);
@@ -382,7 +357,7 @@ export function SettingsDialog() {
           Reset to demo content
         </button>
       </div>
-      <p className="hint">Backups contain presentations, playlists, themes, timers and messages. Imported media files stay on this computer.</p>
+      <p className="hint">Backups contain presentations, playlists, themes, screens, looks, timers and messages. Imported media files stay on this computer.</p>
     </Modal>
   );
 }
