@@ -291,6 +291,40 @@ const PNG = Buffer.from(
     check(!!playing, 'imported video plays on the audience output');
   }
 
+  step('Import from other programs');
+  {
+    // The ProPresenter 7 document used by the unit tests (encoded from the published schema).
+    const fixtures = fs.readFileSync(path.join(__dirname, '..', 'src', 'lib', 'import', '__tests__', 'fixtures.ts'), 'utf8');
+    const pro7 = Buffer.from(/PRO7_PRESENTATION = \[([\s\S]*?)\]/.exec(fixtures)[1].replace(/[^A-Za-z0-9+/=]/g, ''), 'base64');
+    const openLyrics = `<?xml version="1.0"?><song xmlns="http://openlyrics.info/namespace/2009/song"><properties><titles><title>Be Thou My Vision</title></titles><verseOrder>v1 c v1</verseOrder></properties><lyrics><verse name="v1"><lines>Be Thou my vision<br/>O Lord of my heart</lines></verse><verse name="c"><lines>High King of heaven</lines></verse></lyrics></song>`;
+    const chordPro = '{title: Doxology}\n{comment: Verse 1}\n[G]Praise God from [D]whom all blessings flow\nPraise Him all creatures here below\n';
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    await page.getByLabel('Files to import').setInputFiles([
+      { name: 'Amazing Grace.pro', mimeType: 'application/octet-stream', buffer: pro7 },
+      { name: 'be-thou.xml', mimeType: 'text/xml', buffer: Buffer.from(openLyrics) },
+      { name: 'doxology.cho', mimeType: 'text/plain', buffer: Buffer.from(chordPro) },
+      { name: 'notes.xml', mimeType: 'text/xml', buffer: Buffer.from('<html/>') },
+    ]);
+    const rows = page.locator('.import-list tbody tr');
+    check(!!(await until(() => rows.count().then((n) => n === 3))), 'three presentations are read from four files', String(await rows.count()));
+    check(/ProPresenter 7/.test(await rows.nth(0).innerText()) && /OpenLyrics/.test(await rows.nth(1).innerText()) && /ChordPro/.test(await rows.nth(2).innerText()), 'each file is recognised by its content');
+    check((await rows.nth(0).locator('.badge').count()) === 1, 'a title already in the library is flagged');
+    check(/notes\.xml/.test(await page.locator('.import-skipped').innerText()), 'the unreadable file is listed with a reason');
+    check(/^2 presentations/.test(await page.locator('.modal-foot .muted').innerText()), 'the duplicate is left out by default');
+    await shot(page, 'import-dialog');
+    await page.locator('.toggle', { hasText: 'Skip titles' }).locator('input').uncheck();
+    check(/^3 presentations · 7 slides/.test(await page.locator('.modal-foot .muted').innerText()), 'it can be imported anyway', await page.locator('.modal-foot .muted').innerText());
+    await page.locator('.modal-foot').getByRole('button', { name: 'Import' }).click();
+    check(!!(await until(() => page.locator('.import-done', { hasText: 'Imported 3 presentations' }).count())), 'import reports what it added');
+    await page.getByRole('button', { name: 'Done' }).click();
+    check(/Amazing Grace/.test(await page.locator('.pres-title').innerText()) && (await cells().count()) === 5, 'the imported song opens with its arrangement applied (5 slides)', String(await cells().count()));
+    check(/Praise God \u2014 Amen/.test(await cells().nth(3).innerText()), 'slide text came across from RTF, special characters included', await cells().nth(3).innerText());
+    await page.locator('.sidebar .side-row', { hasText: 'Be Thou My Vision' }).first().click();
+    check((await cells().count()) === 3, 'OpenLyrics verse order becomes the arrangement (3 slides)', String(await cells().count()));
+    await cells().first().click();
+    check(!!(await until(async () => /Be Thou my vision/.test(await audText()))), 'an imported song goes live');
+  }
+
   step('Persistence');
   await page.waitForTimeout(700);
   await page.reload();

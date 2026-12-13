@@ -12,6 +12,7 @@ import { PreviewPanel } from './features/PreviewPanel';
 import { Dock } from './features/Dock';
 import { ImportDialog, SettingsDialog, ShortcutsDialog, ThemesDialog } from './features/Dialogs';
 import { ScreensDialog } from './features/ScreensDialog';
+import { ImportFilesDialog } from './features/ImportFilesDialog';
 
 const CLEAR_KEYS: Record<string, 'all' | 'slide' | 'media' | 'props' | 'messages'> = {
   F1: 'all', F2: 'slide', F3: 'media', F4: 'props', F5: 'messages',
@@ -125,6 +126,7 @@ export function App() {
       <PreviewPanel />
       <Dock />
       {dialog === 'import' && <ImportDialog />}
+      {dialog === 'importFiles' && <ImportFilesDialog />}
       {dialog === 'themes' && <ThemesDialog />}
       {dialog === 'settings' && <SettingsDialog />}
       {dialog === 'screens' && <ScreensDialog />}

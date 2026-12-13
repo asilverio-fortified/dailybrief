@@ -12,7 +12,7 @@ const DOC_KEY = 'stagelight:doc';
 
 export type View = 'show' | 'edit' | 'reflow' | 'bible';
 export type DockTab = 'media' | 'timers' | 'messages' | 'props';
-export type Dialog = null | 'import' | 'settings' | 'themes' | 'shortcuts' | 'screens';
+export type Dialog = null | 'import' | 'importFiles' | 'settings' | 'themes' | 'shortcuts' | 'screens';
 
 /** What the slide editor is editing: a presentation slide or a prop. */
 export type EditTarget = { kind: 'slide' } | { kind: 'prop'; propId: ID };

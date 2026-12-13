@@ -65,6 +65,13 @@ content* brings it back.
 **Content**
 - New presentation from pasted lyrics: detects section labels, title and CCLI
   SongSelect footers; optional lines-per-slide splitting
+- Import from other programs (toolbar → Import): ProPresenter 7 documents,
+  bundles and playlists (`.pro`, `.proBundle`, `.proPlaylist`), ProPresenter
+  4–6 (`.pro4`/`.pro5`/`.pro6`), OpenLyrics (OpenLP, Quelea…), ChordPro,
+  SongSelect `.usr`, PowerPoint text with speaker notes (`.pptx`), RTF and
+  plain text — whole folders at once. Words, sections, slide order,
+  arrangements, notes, song credits and playlists come across; fonts,
+  backgrounds and media cues do not (slides take the theme you pick)
 - Reflow editor: edit a whole presentation as text, slides keep their styling
 - Slide editor: text, shapes and images; drag/resize with snapping; fonts,
   weight, colour, alignment, shadow, outline, shrink-to-fit; undo/redo
@@ -90,6 +97,7 @@ Keyboard shortcuts are listed in the app (keyboard icon in the toolbar).
 | `src/store/store.ts` | App state (Zustand + Immer): document, undo history, live state |
 | `src/store/sync.ts` | Operator → output messaging: `BroadcastChannel` on this machine, WebSocket for other devices |
 | `src/store/network.ts` | Operator side of the network server: publish state, relay media, run remote commands |
+| `src/lib/import/` | Readers for other programs' files (RTF, protobuf, XML, zip) and the import planner |
 | `src/lib/looks.ts` | Screens and looks: per-screen routing, theme overrides, document migration |
 | `src/route.ts` | What a window is: operator, an output (`?view=output&screen=…` or `/<screen>`), or the remote |
 | `server/network.cjs` | HTTP + WebSocket server for network outputs (hosted by the desktop app, or run by `npm run serve`) |
@@ -112,7 +120,7 @@ addresses it prints.
 ## Tests
 
 ```bash
-npm test             # unit tests (parser, scripture, timers, document ops, looks)
+npm test             # unit tests (parser, scripture, timers, document ops, looks, importers)
 npm run dev          # then, in another terminal:
 npm run e2e          # drives the operator UI and checks every output window
 npm run e2e:network  # network outputs, media relay, phone remote, server hardening
@@ -126,8 +134,8 @@ machine run the desktop one under `xvfb-run`.
 
 Next (parity):
 - NDI / SDI output with alpha (today the stream feed is a browser source)
-- Import from ProPresenter (`.pro` / playlists), OpenLyrics, ChordPro; Planning
-  Center services
+- Planning Center services; import of slide styling and media cues from
+  ProPresenter documents
 - Foreground video with transport, audio bin, announcement loop layer, masks
 - Stage layout editor, macros, MIDI / OSC / HTTP control
 - Installers and auto-update
@@ -136,6 +144,13 @@ Then (beyond):
 - Clip-launcher style media deck with blend modes, effects and shader-generated
   motion backgrounds, beat/tempo sync
 - Multi-screen canvases: edge blending, LED wall mapping, per-output crops
+
+## File formats
+
+The ProPresenter 7 reader follows the community-documented schema at
+github.com/greyshirtguy/ProPresenter7-Proto (MIT); its test fixtures are
+encoded from that schema with an independent protobuf encoder. ProPresenter is
+a trademark of Renewed Vision; this project is not affiliated with it.
 
 ## Bundled texts
 

@@ -111,7 +111,10 @@ export function ImportDialog() {
         </label>
         <div className="field">
           <span>From file</span>
-          <button className="btn" onClick={() => fileRef.current?.click()}>Open .txt…</button>
+          <div className="row">
+            <button className="btn" onClick={() => fileRef.current?.click()}>Open .txt…</button>
+            <button className="link-btn" onClick={() => setUI({ dialog: 'importFiles' })}>Import other formats…</button>
+          </div>
           <input
             ref={fileRef}
             type="file"

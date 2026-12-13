@@ -1,4 +1,4 @@
-import { BookOpen, Keyboard, Layers, MonitorPlay, MonitorSpeaker, Palette, Pencil, Plus, Presentation, Redo2, Settings, Type, Undo2 } from 'lucide-react';
+import { BookOpen, FolderInput, Keyboard, Layers, MonitorPlay, MonitorSpeaker, Palette, Pencil, Plus, Presentation, Redo2, Settings, Type, Undo2 } from 'lucide-react';
 import { useApp, type View } from '../store/store';
 import { useNet } from '../store/network';
 import type { Screen } from '../types';
@@ -50,6 +50,7 @@ export function Toolbar({ outputs }: { outputs: Record<string, number> }) {
       </div>
 
       <button className="btn" onClick={() => setUI({ dialog: 'import' })}><Plus size={14} /> New</button>
+      <button className="btn" onClick={() => setUI({ dialog: 'importFiles' })} title="Import songs and presentations from other programs"><FolderInput size={14} /> Import</button>
       <button className="btn" onClick={() => setUI({ dialog: 'themes' })}><Palette size={14} /> Themes</button>
 
       <div className="tool-group">
