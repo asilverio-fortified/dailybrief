@@ -1,0 +1,187 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { LiveState, Slide } from '../types';
+import { STAGE_H, STAGE_W } from '../types';
+import { hasLiveTokens, resolveTokens, timerSeconds, timerText } from '../lib/timers';
+import { formatClock, slideText } from '../lib/util';
+import { MediaView, SlideView } from './SlideView';
+import { useNow } from './Stage';
+
+interface Leaving {
+  key: string;
+  node: ReactNode;
+}
+
+/**
+ * Transitions between keyed content.
+ *  - mode "cross": outgoing fades out while incoming fades in (text over video)
+ *  - mode "over":  incoming fades in on top of the outgoing, which is removed
+ *                  afterwards (full-frame media, avoids a dip to black)
+ */
+export function CrossFade({ k, duration, mode = 'cross', children }: {
+  k: string | null;
+  duration: number;
+  mode?: 'cross' | 'over';
+  children: ReactNode;
+}) {
+  const [cur, setCur] = useState(k);
+  const [leaving, setLeaving] = useState<Leaving[]>([]);
+  const lastNode = useRef<ReactNode>(null);
+
+  if (k !== cur) {
+    const out = cur !== null && duration > 0 ? [{ key: cur, node: lastNode.current }] : [];
+    setCur(k);
+    setLeaving(duration > 0 ? [...leaving.slice(-1), ...out] : []);
+  }
+
+  useEffect(() => {
+    lastNode.current = children;
+  });
+
+  useEffect(() => {
+    if (!leaving.length) return;
+    const t = setTimeout(() => setLeaving([]), duration + 60);
+    return () => clearTimeout(t);
+  }, [leaving, duration]);
+
+  const anim = { animationDuration: `${duration}ms` };
+  // Outgoing content only fades when nothing opaque is arriving on top of it.
+  const fadeOut = mode === 'cross' || k === null;
+  // One keyed list, so content moving from "current" to "leaving" keeps its DOM
+  // node (a playing video must not restart when it becomes the outgoing item).
+  const items = leaving
+    .filter((l) => l.key !== k)
+    .map((l) => (
+      <div key={l.key} className={`layer-item ${fadeOut ? 'fade-out' : ''}`} style={anim}>
+        {l.node}
+      </div>
+    ));
+  if (k !== null) {
+    items.push(
+      <div key={k} className={`layer-item ${duration > 0 ? 'fade-in' : ''}`} style={anim}>
+        {children}
+      </div>,
+    );
+  }
+  return <>{items}</>;
+}
+
+function MessageBanner({ live }: { live: LiveState }) {
+  const msg = live.message!;
+  const ticking = hasLiveTokens(msg.text);
+  const now = useNow(ticking);
+  const text = ticking ? resolveTokens(msg.text, { timerDefs: live.timerDefs, timers: live.timers, now }) : msg.text;
+  return (
+    <div className={`message-banner message-${msg.def.position}`}>
+      <div
+        className="message-pill"
+        style={{ background: msg.def.background, color: msg.def.color, fontSize: msg.def.fontSize }}
+      >
+        {text}
+      </div>
+    </div>
+  );
+}
+
+/** The composited audience output: media → slide → props → messages. */
+export function OutputView({ live, muted = false, paused = false }: { live: LiveState; muted?: boolean; paused?: boolean }) {
+  const st = live.slideTransition;
+  const mt = live.mediaTransition;
+  const slideMs = st.type === 'cut' ? 0 : st.duration;
+  const mediaMs = mt.type === 'cut' ? 0 : mt.duration;
+  const tokens = { timerDefs: live.timerDefs, timers: live.timers };
+  const propsKey = live.props.length ? live.props.map((p) => p.id).join('+') : null;
+
+  return (
+    <div className="output" style={{ width: STAGE_W, height: STAGE_H }}>
+      <div className="layer">
+        <CrossFade k={live.media?.key ?? null} duration={mediaMs} mode="over">
+          {live.media && <MediaView item={live.media.item} muted={muted} paused={paused} />}
+        </CrossFade>
+      </div>
+      <div className="layer">
+        <CrossFade k={live.slide?.key ?? null} duration={slideMs}>
+          {live.slide && (
+            <>
+              <SlideView slide={live.slide.slide} tokens={tokens} />
+              {live.slide.copyright && <div className="copyright-line">{live.slide.copyright}</div>}
+            </>
+          )}
+        </CrossFade>
+      </div>
+      <div className="layer">
+        <CrossFade k={propsKey} duration={300}>
+          {live.props.map((p) => (
+            <div key={p.id} className="layer-item">
+              <SlideView slide={p.slide} tokens={tokens} />
+            </div>
+          ))}
+        </CrossFade>
+      </div>
+      <div className="layer">
+        <CrossFade k={live.message?.key ?? null} duration={300}>
+          {live.message && <MessageBanner live={live} />}
+        </CrossFade>
+      </div>
+    </div>
+  );
+}
+
+function stageLines(slide: Slide | undefined, live: LiveState, now: number): string {
+  if (!slide) return '';
+  const text = slideText(slide);
+  return hasLiveTokens(text) ? resolveTokens(text, { timerDefs: live.timerDefs, timers: live.timers, now }) : text;
+}
+
+/** Confidence monitor for the platform: current + next lyrics, clock, timer, notes. */
+export function StageView({ live }: { live: LiveState }) {
+  const now = useNow(true, 250);
+  const cur = live.slide;
+  const timerDef = live.timerDefs.find((t) => t.id === live.stage.timerId) ?? null;
+  const seconds = timerDef ? timerSeconds(timerDef, live.timers[timerDef.id], now) : 0;
+  const timerClass = timerDef && timerDef.type !== 'elapsed'
+    ? seconds <= 0 ? 'over' : seconds <= 60 ? 'warn' : ''
+    : '';
+  const notes = cur?.slide.notes.trim();
+
+  return (
+    <div className="stage-view" style={{ width: STAGE_W, height: STAGE_H }}>
+      <div className="stage-top">
+        <div className="stage-title">
+          {cur ? (
+            <>
+              <span className="stage-chip" style={{ background: cur.groupColor }}>{cur.groupName}</span>
+              <span className="stage-song">{cur.presentationTitle}</span>
+              <span className="stage-count">{cur.index + 1} / {cur.total}</span>
+            </>
+          ) : (
+            <span className="stage-song stage-dim">No slide live</span>
+          )}
+        </div>
+        <div className="stage-meters">
+          {timerDef && (
+            <div className={`stage-timer ${timerClass}`}>
+              <small>{timerDef.name}</small>
+              {timerText(timerDef, live.timers[timerDef.id], now)}
+            </div>
+          )}
+          {live.stage.showClock && <div className="stage-clock">{formatClock(new Date(now), true)}</div>}
+        </div>
+      </div>
+
+      <div className="stage-current">{stageLines(cur?.slide, live, now)}</div>
+
+      {live.stage.showNext && (
+        <div className="stage-next">
+          <div className="stage-next-label">
+            NEXT
+            {cur?.next && <span className="stage-chip" style={{ background: cur.next.groupColor }}>{cur.next.groupName}</span>}
+          </div>
+          <div className="stage-next-text">{cur?.next ? stageLines(cur.next.slide, live, now) : cur ? '— end —' : ''}</div>
+        </div>
+      )}
+
+      {live.stage.showNotes && notes && <div className="stage-notes">{notes}</div>}
+      {live.stageMessage.trim() && <div className="stage-message">{live.stageMessage}</div>}
+    </div>
+  );
+}
