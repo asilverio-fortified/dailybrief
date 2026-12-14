@@ -82,7 +82,7 @@ content* brings it back.
 - Control address for a Stream Deck (through Bitfocus Companion's generic HTTP
   module), a phone shortcut or a script — see *Control API* below
 
-**Screens and Looks**
+**Screens and looks**
 - Any number of screens: audience screens (the layered output) and stage
   displays. The demo starts with *Main*, *Stream* and *Stage*
 - **Stage layouts**: each stage screen shows a layout you arrange yourself —
@@ -213,6 +213,33 @@ from the operator window over WebRTC. Browsers only allow cameras on a secure
 page, so add inputs from the desktop app or with the operator open at
 `localhost`. Camera sound is not used — microphones belong at the sound desk.
 
+### Interface design
+
+The operator interface follows desktop conventions for a media tool that is
+used in a dark room:
+
+- **Dark only, neutral greys.** The chrome has no colour of its own, so
+  thumbnails and previews show media colours as they are.
+- **One colour, one meaning.** Amber means *live* and nothing else (the tally
+  in the toolbar, the frame round a live slide or clip, the active layer
+  buttons). Blue is selection, focus and the one main action. Green is a
+  connected output, red is clear, delete and errors. "Live" is also said in
+  words, so the colour is never the only signal.
+- **Sizes.** Text is 13 px for body and never smaller than 10 px; controls are
+  28 px tall and nothing clickable is under 20 px. The phone remote uses 17 px
+  text and 44 px buttons.
+- **Contrast.** Every text colour is at least 4.5 : 1 on every surface it sits
+  on. `src/lib/__tests__/design.test.ts` reads the colours out of
+  `src/styles.css` and fails if one drops below that. Labels on a group colour
+  pick black or white ink, whichever reads.
+- **System settings.** Reduce motion, increase contrast and reduce
+  transparency are honoured. Translucent panels are only used for things that
+  float (menus, sheets), never for content.
+- **No extra motion.** Going live is instant; the only animation in the
+  operator window is the transition you chose for the output.
+
+The colours, sizes and radii are variables at the top of `src/styles.css`.
+
 ### Control API
 
 With network sharing and the remote both switched on, anything that can send
@@ -256,7 +283,7 @@ addresses it prints.
 ## Tests
 
 ```bash
-npm test             # unit tests (parser, scripture, timers, playback, audio playlists, transitions, scenes, document ops, looks, actions, MIDI, importers)
+npm test             # unit tests (parser, scripture, timers, playback, audio playlists, transitions, scenes, document ops, looks, actions, MIDI, importers, interface contrast)
 npm run dev          # then, in another terminal:
 npm run e2e          # drives the operator UI and checks every output window
 npm run e2e:network  # network outputs, media relay, camera over the network, phone remote, control API, server hardening

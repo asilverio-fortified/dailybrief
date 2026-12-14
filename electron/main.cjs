@@ -94,7 +94,7 @@ function createOperatorWindow() {
     minWidth: 1180,
     minHeight: 720,
     title: 'Stagelight',
-    backgroundColor: '#0b0c0f',
+    backgroundColor: '#0d0d0f',
     autoHideMenuBar: true,
     webPreferences,
   });

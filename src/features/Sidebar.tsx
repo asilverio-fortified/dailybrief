@@ -132,7 +132,7 @@ export function Sidebar() {
                       }),
                   },
                   {
-                    label: 'Delete Playlist',
+                    label: 'Delete playlist',
                     danger: true,
                     onClick: () => {
                       if (!confirm(`Delete playlist “${pl.name}”? Presentations stay in the library.`)) return;
@@ -237,7 +237,6 @@ export function Sidebar() {
                     <div
                       key={it.id}
                       className={`side-header-row ${dropClass}`}
-                      style={{ borderLeftColor: it.color }}
                       {...dragProps}
                       onContextMenu={(e) =>
                         openMenu(e, [
@@ -251,10 +250,11 @@ export function Sidebar() {
                               }),
                           })),
                           { label: '', separator: true },
-                          { label: 'Remove Header', danger: true, onClick: remove },
+                          { label: 'Remove header', danger: true, onClick: remove },
                         ])
                       }
                     >
+                      <i className="side-dot" style={{ background: it.color }} />
                       <InlineEdit
                         value={it.title}
                         onCommit={(title) =>

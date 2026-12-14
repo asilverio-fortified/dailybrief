@@ -196,3 +196,31 @@ export function downloadText(filename: string, text: string, mime = 'application
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** Relative luminance of a #rgb / #rrggbb colour (0 black … 1 white), or null when it is not one. */
+function luminance(color: string): number | null {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim());
+  if (!m) return null;
+  const hex = m[1].length === 3 ? [...m[1]].map((c) => c + c).join('') : m[1];
+  const lin = (i: number) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(0) + 0.7152 * lin(2) + 0.0722 * lin(4);
+}
+
+/**
+ * The text colour to put on a coloured label: near-black or white, whichever contrasts more.
+ * One of the two always reaches 4.5:1, so a label stays readable on any group colour.
+ * A colour that is not a plain hex value gets white.
+ */
+export function inkOn(color: string): string {
+  const l = luminance(color);
+  if (l === null) return '#ffffff';
+  return (l + 0.05) / 0.05 >= 1.05 / (l + 0.05) ? '#0b0b0c' : '#ffffff';
+}
+
+/** `{ background, color }` for a label filled with a group's colour. */
+export function labelStyle(color: string): { background: string; color: string } {
+  return { background: color, color: inkOn(color) };
+}

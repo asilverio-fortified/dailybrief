@@ -9,7 +9,7 @@ import { useApp } from '../store/store';
 import { importMediaFile } from '../store/mediaStore';
 import { FitStage, ScaledStage } from '../engine/Stage';
 import { SlideView } from '../engine/SlideView';
-import { clamp, clone, FONT_FAMILIES, fontLabel, makeTextElement, primaryTextElement, uid } from '../lib/util';
+import { clamp, clone, FONT_FAMILIES, fontLabel, labelStyle, makeTextElement, primaryTextElement, uid } from '../lib/util';
 import { ColorField, InlineEdit, NumberField, Toggle } from './ui';
 
 /** Resolves what the editor is editing and how to write changes back. */
@@ -396,7 +396,7 @@ export function EditView() {
               <ScaledStage width={132} className="checker">
                 <SlideView slide={s} />
               </ScaledStage>
-              <div className="cell-foot" style={{ background: g.color }}>
+              <div className="cell-foot" style={labelStyle(g.color)}>
                 <span className="num">{i + 1}</span>
                 <span className="grow ellipsis">{g.name}</span>
               </div>

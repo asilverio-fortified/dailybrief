@@ -66,7 +66,7 @@ const os = require('os');
   check(denied && !(await reachable()), 'output windows cannot switch the server on');
 
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByLabel('Port').fill(String(PORT));
+  await page.getByLabel('Port', { exact: true }).fill(String(PORT));
   await page.locator('.toggle', { hasText: 'Share outputs on the local network' }).locator('input').check();
   const listed = await page.waitForSelector('.net-urls code', { timeout: 8000 }).then(() => true, () => false);
   check(listed && (await reachable()), 'switching it on in Settings starts the server and lists addresses');

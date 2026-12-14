@@ -99,7 +99,7 @@ export function ImportDialog() {
 
   return (
     <Modal
-      title="New Presentation"
+      title="New presentation"
       onClose={close}
       width={720}
       footer={
@@ -329,7 +329,7 @@ export function SettingsDialog() {
       <h3 className="form-title">Screens</h3>
       <div className="row">
         <p className="hint grow">Add screens, pin them to displays and choose what each one shows.</p>
-        <button className="btn" onClick={() => setUI({ dialog: 'screens' })}>Screens &amp; Looks…</button>
+        <button className="btn" onClick={() => setUI({ dialog: 'screens' })}>Screens and looks…</button>
       </div>
 
       <h3 className="form-title">Network</h3>
@@ -448,7 +448,7 @@ const SHORTCUTS: [string, string][] = [
 export function ShortcutsDialog() {
   const { setUI } = useApp.getState();
   return (
-    <Modal title="Keyboard Shortcuts" onClose={() => setUI({ dialog: null })} width={520}>
+    <Modal title="Keyboard shortcuts" onClose={() => setUI({ dialog: null })} width={520}>
       <table className="shortcuts">
         <tbody>
           {SHORTCUTS.map(([keys, what]) => (

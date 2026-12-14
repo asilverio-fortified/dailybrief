@@ -685,7 +685,7 @@ function TimerRow({ def }: { def: TimerDef }) {
           {running ? (
             <button className="btn" onClick={() => timerPause(def.id)} aria-label={`Pause ${def.name}`}><Pause size={14} /></button>
           ) : (
-            <button className="btn primary" onClick={() => timerStart(def.id)} aria-label={`Start ${def.name}`}><Play size={14} /></button>
+            <button className="btn" onClick={() => timerStart(def.id)} aria-label={`Start ${def.name}`}><Play size={14} /></button>
           )}
           <button className="btn" onClick={() => timerReset(def.id)} aria-label={`Reset ${def.name}`}><RotateCcw size={14} /></button>
         </div>
@@ -756,6 +756,7 @@ function MessageRow({ def }: { def: MessageDef }) {
   return (
     <div className={`message-row ${isLive ? 'live' : ''}`}>
       <InlineEdit className="timer-name" value={def.name} onCommit={(name) => patch({ name })} />
+      {isLive && <span className="live-tag">Live</span>}
       <input
         className="message-template"
         value={def.template}
@@ -780,9 +781,9 @@ function MessageRow({ def }: { def: MessageDef }) {
         <option value="bottom">Bottom</option>
       </select>
       {isLive ? (
-        <button className="btn danger" onClick={() => clear('messages')}>Hide</button>
+        <button className="btn" onClick={() => clear('messages')}>Hide</button>
       ) : (
-        <button className="btn primary" onClick={() => showMessage(def, values)}>Show</button>
+        <button className="btn" onClick={() => showMessage(def, values)}>Show</button>
       )}
       <button className="icon-btn" aria-label={`Delete ${def.name}`} onClick={() => edit((d) => void (d.messages = d.messages.filter((m) => m.id !== def.id)))}>
         <Trash2 size={14} />
@@ -851,7 +852,7 @@ function Props() {
             onClick={() => toggleProp(p.id)}
             onContextMenu={(e) =>
               openMenu(e, [
-                { label: 'Edit Prop', onClick: editProp },
+                { label: 'Edit prop', onClick: editProp },
                 {
                   label: 'Delete',
                   danger: true,

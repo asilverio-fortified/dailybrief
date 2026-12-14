@@ -4,6 +4,7 @@ import { ScaledStage } from '../engine/Stage';
 import { SlideView } from '../engine/SlideView';
 import { parseSong, serializeSong } from '../lib/songParser';
 import { reflowGroups, toParsedGroups } from '../lib/presentation';
+import { labelStyle } from '../lib/util';
 
 /**
  * Edit a whole presentation as plain text. A [Label] line starts a group and a
@@ -81,7 +82,7 @@ export function ReflowView() {
             <ScaledStage width={250} className="checker">
               <SlideView slide={s} />
             </ScaledStage>
-            <div className="cell-foot" style={{ background: g.color }}>
+            <div className="cell-foot" style={labelStyle(g.color)}>
               <span className="num">{i + 1}</span>
               <span className="grow ellipsis">{g.name}</span>
             </div>

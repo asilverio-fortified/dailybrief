@@ -247,7 +247,7 @@ export function SlideActionsDialog() {
   const words = slideText(slide).split('\n')[0];
 
   return (
-    <Modal title="Slide Actions" onClose={close} width={720} footer={<button className="btn primary" onClick={close}>Done</button>}>
+    <Modal title="Slide actions" onClose={close} width={720} footer={<button className="btn primary" onClick={close}>Done</button>}>
       <p className="hint slide-actions-for">{words ? `“${words}”` : 'This slide'} — these happen each time the slide goes live.</p>
       <ActionsEditor
         actions={slide.actions ?? []}

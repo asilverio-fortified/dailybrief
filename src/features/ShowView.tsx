@@ -5,7 +5,7 @@ import { useApp } from '../store/store';
 import { ScaledStage } from '../engine/Stage';
 import { SlideView } from '../engine/SlideView';
 import { activeArrangement, addSlide, applyTheme, flatten, layerOf, nudgeSlide, removeSlide, startGroupAt } from '../lib/presentation';
-import { cloneSlide, uid } from '../lib/util';
+import { cloneSlide, labelStyle, uid } from '../lib/util';
 import { describeAction, MEDIA_DRAG } from '../lib/actions';
 import { describeTransition } from '../lib/transitions';
 import { InlineEdit, useContextMenu } from './ui';
@@ -107,7 +107,7 @@ function ArrangementBar({ p }: { p: Presentation }) {
                 <span
                   key={`${gid}-${i}`}
                   className="chip"
-                  style={{ background: g.color }}
+                  style={labelStyle(g.color)}
                   draggable
                   onDragStart={() => setDrag(i)}
                   onDragOver={(e) => e.preventDefault()}
@@ -213,11 +213,11 @@ export function ShowView() {
   };
 
   const slideMenu = (slideId: ID, index: number, enabled: boolean) => [
-    { label: 'Edit Slide', onClick: () => setUI({ view: 'edit', slideId, elementId: null, editTarget: { kind: 'slide' } }) },
+    { label: 'Edit slide', onClick: () => setUI({ view: 'edit', slideId, elementId: null, editTarget: { kind: 'slide' } }) },
     { label: 'Actions and timing…', onClick: () => setUI({ slideId, dialog: 'slideActions' }) },
     { label: 'Transition…', onClick: () => setUI({ slideId, dialog: 'transition', transitionFor: { kind: 'slide', presentationId: p.id, slideId } }) },
     {
-      label: 'New Slide After',
+      label: 'New slide after',
       onClick: () => {
         let id = '';
         mutate((pp) => void (id = addSlide(pp, slideId, theme)));
@@ -234,8 +234,8 @@ export function ShowView() {
           }
         }),
     },
-    { label: 'Move Earlier', disabled: index === 0, onClick: () => mutate((pp) => nudgeSlide(pp, slideId, -1)) },
-    { label: 'Move Later', disabled: index === flat.length - 1, onClick: () => mutate((pp) => nudgeSlide(pp, slideId, 1)) },
+    { label: 'Move earlier', disabled: index === 0, onClick: () => mutate((pp) => nudgeSlide(pp, slideId, -1)) },
+    { label: 'Move later', disabled: index === flat.length - 1, onClick: () => mutate((pp) => nudgeSlide(pp, slideId, 1)) },
     {
       label: enabled ? 'Disable (skip when advancing)' : 'Enable',
       onClick: () =>
@@ -249,7 +249,7 @@ export function ShowView() {
       onClick: () => mutate((pp) => startGroupAt(pp, slideId, name)),
     })),
     { label: '', separator: true },
-    { label: 'Delete Slide', danger: true, onClick: () => mutate((pp) => removeSlide(pp, slideId)) },
+    { label: 'Delete slide', danger: true, onClick: () => mutate((pp) => removeSlide(pp, slideId)) },
   ];
 
   return (
@@ -307,6 +307,7 @@ export function ShowView() {
             key={`${f.index}-${f.slide.id}`}
             className={`slide-cell ${f.index === liveIndex ? 'live' : ''} ${selected === f.slide.id && liveSlide?.slideId !== f.slide.id ? 'selected' : ''} ${f.slide.enabled ? '' : 'disabled'} ${f.firstOfGroup ? 'group-start' : ''}`}
             data-slide-index={f.index}
+            aria-current={f.index === liveIndex ? 'true' : undefined}
             data-drop={dropOn === f.index || undefined}
             onClick={() => goLive(p.id, f.index)}
             onDragOver={(e) => {
@@ -331,8 +332,9 @@ export function ShowView() {
             <ScaledStage width={thumb} className="checker">
               <SlideView slide={f.slide} />
             </ScaledStage>
-            <div className="cell-foot" style={{ background: f.group.color }}>
+            <div className="cell-foot" style={labelStyle(f.group.color)}>
               <span className="num">{f.index + 1}</span>
+              {f.index === liveIndex && <span className="live-tag">Live</span>}
               <span className="grow ellipsis">{f.group.name}</span>
               {typeof f.slide.advance === 'number' && (
                 <span className="cell-badge" data-badge="timing" title={`Goes to the next slide after ${f.slide.advance} s`}>

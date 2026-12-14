@@ -8,7 +8,7 @@ import {
   TRANSLATIONS, type Bible, type ScriptureSlide, type Verse,
 } from '../lib/bible';
 import { newPresentation } from '../lib/presentation';
-import { clone, defaultTextStyle, makeSlide, makeTextElement, uid } from '../lib/util';
+import { clone, defaultTextStyle, labelStyle, makeSlide, makeTextElement, uid } from '../lib/util';
 import { ScaledStage } from '../engine/Stage';
 import { SlideView } from '../engine/SlideView';
 
@@ -169,7 +169,7 @@ export function BibleView() {
                   <ScaledStage width={300} className="checker">
                     <SlideView slide={s} />
                   </ScaledStage>
-                  <div className="cell-foot" style={{ background: '#22c55e' }}>
+                  <div className="cell-foot" style={labelStyle('#22c55e')}>
                     <span className="num">{i + 1}</span>
                     <span className="grow ellipsis">{slides[i].reference}</span>
                   </div>

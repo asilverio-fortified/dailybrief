@@ -317,7 +317,7 @@ export function StageLayoutDialog() {
   };
 
   return (
-    <Modal title="Stage Layouts" onClose={() => setUI({ dialog: null })} width={1180}>
+    <Modal title="Stage layouts" onClose={() => setUI({ dialog: null })} width={1180}>
       <div className="stage-editor">
         <div className="theme-list">
           {layouts.map((l) => {

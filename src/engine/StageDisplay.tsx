@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'rea
 import type { LiveState, Slide, StageElement, StageLayout } from '../types';
 import { STAGE_H, STAGE_W } from '../types';
 import { hasLiveTokens, resolveTokens, timerSeconds, timerText } from '../lib/timers';
-import { formatClock, slideText } from '../lib/util';
+import { formatClock, labelStyle, slideText } from '../lib/util';
 import { clipLength, formatTime, isForeground, positionAt } from '../lib/playback';
 import { defaultStageLayouts, stageKind } from '../lib/stage';
 import { OutputView } from './Output';
@@ -91,7 +91,7 @@ function content(el: StageElement, { live, now, editing }: Ctx): ReactNode {
           {caption && (
             <div className="stage-next-label" style={{ height: CAPTION_H, justifyContent: el.align === 'center' ? 'center' : el.align === 'right' ? 'flex-end' : undefined }}>
               NEXT
-              {cur?.next && <span className="stage-chip" style={{ background: cur.next.groupColor }}>{cur.next.groupName}</span>}
+              {cur?.next && <span className="stage-chip" style={labelStyle(cur.next.groupColor)}>{cur.next.groupName}</span>}
             </div>
           )}
           <FitBox
@@ -118,7 +118,7 @@ function content(el: StageElement, { live, now, editing }: Ctx): ReactNode {
         <div className="stage-title" style={{ fontSize: size, color: text.color, justifyContent: el.align === 'center' ? 'center' : el.align === 'right' ? 'flex-end' : undefined }}>
           {cur ? (
             <>
-              <span className="stage-chip" style={{ background: cur.groupColor }}>{cur.groupName}</span>
+              <span className="stage-chip" style={labelStyle(cur.groupColor)}>{cur.groupName}</span>
               <span className="stage-song">{cur.presentationTitle}</span>
               <span className="stage-count">{cur.index + 1} / {cur.total}</span>
             </>

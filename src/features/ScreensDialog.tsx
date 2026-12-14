@@ -65,7 +65,7 @@ export function ScreensDialog() {
     });
 
   return (
-    <Modal title="Screens & Looks" onClose={() => setUI({ dialog: null })} width={1000}>
+    <Modal title="Screens and looks" onClose={() => setUI({ dialog: null })} width={1000}>
       <div className="seg dialog-tabs" role="tablist" aria-label="Screens and looks">
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>

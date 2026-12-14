@@ -61,7 +61,7 @@ export function OutputWindow({ screenId, network }: { screenId: string; network:
         </div>
       )}
       {!embedded && live && !screen && (
-        <div className="output-wait">There is no screen called “{screenId}”. Check the address against Screens &amp; Looks.</div>
+        <div className="output-wait">There is no screen called “{screenId}”. Check the address against Screens and looks.</div>
       )}
       {!embedded && !transparent && !fullscreen && !isDesktop() && !idle && live && screen && (
         <div className="output-hint">

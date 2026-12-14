@@ -116,7 +116,7 @@ const PNG = Buffer.from(
   check(!!(await until(async () => /Welcome Lunch/.test(await annText(main)))), 'an announcement reaches the main output on its own layer');
   check(/I once was lost/.test(await text(main)) && (await annText(stream)).trim() === '', 'lyrics stay underneath, and the stream gets no announcements');
   check(!!(await until(async () => /Youth Night/.test(await annText(main)), 12000)), 'the loop advances on network outputs by itself');
-  await page.getByRole('button', { name: 'Screens and Looks', exact: true }).click();
+  await page.getByRole('button', { name: 'Screens and looks', exact: true }).click();
   await page.getByLabel('Main: mask').selectOption({ label: 'Oval' });
   check(!!(await until(async () => main.evaluate(() => /svg/.test(getComputedStyle(document.querySelector('.layers.masked') ?? document.body).maskImage)))), 'a mask from the look is applied on the network output');
   await page.getByLabel('Main: mask').selectOption('');
@@ -289,7 +289,7 @@ const PNG = Buffer.from(
   await remote.locator('.remote-items').selectOption({ label: 'It Is Well With My Soul' });
   check(!!(await until(async () => /It Is Well/.test(await page.locator('.pres-title').innerText()))), 'remote can open another playlist item');
   check(!!(await until(async () => /It Is Well/.test(await remote.locator('.remote-head b').innerText()))), 'and its slide list follows');
-  await remote.getByRole('button', { name: 'Clear All' }).tap();
+  await remote.getByRole('button', { name: 'Clear all' }).tap();
   check(!!(await until(async () => (await page.locator('.slide-cell.live').count()) === 0)), 'Clear All from the remote clears the output');
   check(!!(await until(async () => (await text(main)).trim() === '')), 'outputs go clear');
 

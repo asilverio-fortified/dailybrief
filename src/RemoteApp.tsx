@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Lock, Wifi, WifiOff } from 'lucide-react';
 import { useRemoteControl } from './store/sync';
-import { APP_NAME, slideText } from './lib/util';
+import { APP_NAME, labelStyle, slideText } from './lib/util';
 
 const PIN_KEY = 'stagelight:remote-pin';
 
@@ -93,7 +93,7 @@ export function RemoteApp() {
         <div className="remote-label">
           {cur ? (
             <>
-              <span className="chip small" style={{ background: cur.groupColor }}>{cur.groupName}</span>
+              <span className="chip small" style={labelStyle(cur.groupColor)}>{cur.groupName}</span>
               <span>{cur.index + 1} / {cur.total}</span>
             </>
           ) : (
@@ -173,7 +173,7 @@ export function RemoteApp() {
       )}
 
       <div className="remote-clears">
-        <button className="all" onClick={() => command({ name: 'clear', layer: 'all' })}>Clear All</button>
+        <button className="all" onClick={() => command({ name: 'clear', layer: 'all' })}>Clear all</button>
         <button onClick={() => command({ name: 'clear', layer: 'slide' })}>Slide</button>
         <button onClick={() => command({ name: 'clear', layer: 'media' })}>Media</button>
         <button onClick={() => command({ name: 'clear', layer: 'messages' })}>Message</button>

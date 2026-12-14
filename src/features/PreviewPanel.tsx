@@ -6,7 +6,7 @@ import { useApp } from '../store/store';
 import { FitStage } from '../engine/Stage';
 import { OutputView } from '../engine/Output';
 import { StageView } from '../engine/StageDisplay';
-import { slideText } from '../lib/util';
+import { labelStyle, slideText } from '../lib/util';
 import { MEDIA_DRAG } from '../lib/actions';
 import { mediaSlots, screenTarget } from '../lib/scenes';
 import { describeTransition } from '../lib/transitions';
@@ -194,13 +194,13 @@ export function PreviewPanel() {
             <option key={l.id} value={l.id}>{l.name}</option>
           ))}
         </select>
-        <button className="icon-btn" title="Screens & Looks" aria-label="Edit screens and looks" onClick={() => setUI({ dialog: 'screens' })}>
+        <button className="icon-btn" title="Screens and looks" aria-label="Edit screens and looks" onClick={() => setUI({ dialog: 'screens' })}>
           <SlidersHorizontal size={15} />
         </button>
       </div>
 
       <div className="clear-row">
-        <ClearButton all label="Clear All" hotkey="F1" active={anything} onClick={() => clear('all')} />
+        <ClearButton all label="Clear all" hotkey="F1" active={anything} onClick={() => clear('all')} />
         <ClearButton label="Slide" hotkey="F2" active={!!live.slide} onClick={() => clear('slide')} />
         <ClearButton label="Media" hotkey="F3" active={anyMedia} onClick={() => clear('media')} />
         <ClearButton label="Props" hotkey="F4" active={live.props.length > 0} onClick={() => clear('props')} />
@@ -221,7 +221,7 @@ export function PreviewPanel() {
         <div className="transport-info">
           {live.slide ? (
             <>
-              <span className="chip small" style={{ background: live.slide.groupColor }}>{live.slide.groupName}</span>
+              <span className="chip small" style={labelStyle(live.slide.groupColor)}>{live.slide.groupName}</span>
               <span className="ellipsis">{live.slide.presentationTitle}</span>
               <span className="muted">{live.slide.index + 1}/{live.slide.total}</span>
             </>
@@ -244,7 +244,7 @@ export function PreviewPanel() {
       </div>
 
       <div className="panel-label">
-        <span>Stage Display</span>
+        <span>Stage display</span>
         <button className="link-btn" onClick={() => setShowStage((v) => !v)}>{showStage ? 'Hide' : 'Show'}</button>
       </div>
       {stageScreen && stageLayout && (

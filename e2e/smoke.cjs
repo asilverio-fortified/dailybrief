@@ -184,7 +184,7 @@ const PNG = Buffer.from(
   check(!!(await until(async () => (await stream.locator('.media-generated').count()) === 0, 3000)), 'switching back removes it again');
   await page.getByRole('tab', { name: 'Main' }).click();
 
-  await page.getByRole('button', { name: 'Screens and Looks', exact: true }).click();
+  await page.getByRole('button', { name: 'Screens and looks', exact: true }).click();
   await page.getByLabel('Stream: Slides').uncheck();
   check(!!(await until(async () => (await streamText()).trim() === '', 3000)), 'turning off a layer in the look removes it from that screen');
   check(/safe thus far/.test(await audText()), 'other screens are unaffected');
@@ -278,7 +278,7 @@ const PNG = Buffer.from(
   await q.fill('').catch(() => {});
 
   step('New presentation from pasted lyrics');
-  await page.getByRole('button', { name: 'New', exact: true }).click();
+  await page.getByRole('button', { name: 'New…', exact: true }).click();
   await page.locator('.modal .import-text').fill(
     'Test Song\n\nVerse 1\nLine one\nLine two\nLine three\nLine four\n\nChorus\nSing it out\nSing it loud\n\nCCLI Song # 1234567\nJane Writer\n© 2020 Example Music',
   );
@@ -495,7 +495,7 @@ const PNG = Buffer.from(
       console.log('  (ffmpeg not available — skipping the picture loop checks)');
     }
     if (pics) {
-      await page.getByRole('button', { name: 'New', exact: true }).click();
+      await page.getByRole('button', { name: 'New…', exact: true }).click();
       await page.getByLabel('Title').fill('Lobby Loop');
       await page.getByLabel('Type', { exact: true }).selectOption('announcements');
       await page.getByLabel('Pictures to make slides from').setInputFiles(pics);
@@ -517,7 +517,7 @@ const PNG = Buffer.from(
     await page.locator('.media-cell', { hasText: 'card' }).first().click();
     check(!!(await until(async () => isRed(await pixel(audience, 8, 8)) && isRed(await pixel(audience, 640, 360)) && isRed(await pixel(audience, 1000, 100)), 8000)), 'unmasked, the picture fills the screen to its corners');
 
-    await page.getByRole('button', { name: 'Screens and Looks', exact: true }).click();
+    await page.getByRole('button', { name: 'Screens and looks', exact: true }).click();
     await main('mask').selectOption({ label: 'Oval' });
     check(!!(await until(async () => isBlack(await pixel(audience, 8, 8)))), 'an oval mask hides the corners', String(await pixel(audience, 8, 8)));
     check(isRed(await pixel(audience, 640, 360)), 'and keeps the middle', String(await pixel(audience, 640, 360)));
@@ -533,7 +533,7 @@ const PNG = Buffer.from(
     await until(async () => isBlack(await pixel(audience, 8, 8)));
 
     // Shape a new mask and watch the output follow.
-    await page.getByRole('button', { name: 'Screens and Looks', exact: true }).click();
+    await page.getByRole('button', { name: 'Screens and looks', exact: true }).click();
     await page.getByRole('tab', { name: 'Masks', exact: true }).click();
     await page.getByRole('button', { name: 'New mask' }).click();
     check(/Keeps 1800 × 960/.test(await page.locator('.mask-fields').innerText()), 'a new mask starts as an inset rounded rectangle', await page.locator('.mask-fields').innerText());
@@ -637,7 +637,7 @@ const PNG = Buffer.from(
     check(fitsBox, 'words are shrunk to fit their box');
 
     await page.getByRole('button', { name: 'Edit stage layouts' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Stage Layouts' });
+    const dialog = page.getByRole('dialog', { name: 'Stage layouts' });
     check((await dialog.locator('.side-row.active', { hasText: 'Lyrics, large' }).locator('.badge.live').count()) === 1, 'the editor opens on the layout in use');
 
     // Drag the clock up and to the left: the editor is drawn at one third size.
@@ -716,7 +716,7 @@ const PNG = Buffer.from(
     const background = () => audience.locator('.output [data-layer="media"] .media-generated').last().evaluate((n) => n.style.background).catch(() => '');
     await cells().nth(1).click({ button: 'right' });
     await page.getByText('Actions and timing…').click();
-    const d = page.getByRole('dialog', { name: 'Slide Actions' });
+    const d = page.getByRole('dialog', { name: 'Slide actions' });
     check(/I once was lost/.test(await d.locator('.slide-actions-for').innerText()), 'the slide menu opens its actions');
     await d.getByLabel('Add action').selectOption('media');
     await d.getByLabel('Media', { exact: true }).selectOption({ label: 'Steel Blue' });
@@ -1330,7 +1330,7 @@ const PNG = Buffer.from(
     const pro7 = Buffer.from(/PRO7_PRESENTATION = \[([\s\S]*?)\]/.exec(fixtures)[1].replace(/[^A-Za-z0-9+/=]/g, ''), 'base64');
     const openLyrics = `<?xml version="1.0"?><song xmlns="http://openlyrics.info/namespace/2009/song"><properties><titles><title>Be Thou My Vision</title></titles><verseOrder>v1 c v1</verseOrder></properties><lyrics><verse name="v1"><lines>Be Thou my vision<br/>O Lord of my heart</lines></verse><verse name="c"><lines>High King of heaven</lines></verse></lyrics></song>`;
     const chordPro = '{title: Doxology}\n{comment: Verse 1}\n[G]Praise God from [D]whom all blessings flow\nPraise Him all creatures here below\n';
-    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    await page.getByRole('button', { name: 'Import…', exact: true }).click();
     await page.getByLabel('Files to import').setInputFiles([
       { name: 'Amazing Grace.pro', mimeType: 'application/octet-stream', buffer: pro7 },
       { name: 'be-thou.xml', mimeType: 'text/xml', buffer: Buffer.from(openLyrics) },
