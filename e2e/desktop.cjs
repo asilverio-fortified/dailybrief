@@ -48,6 +48,10 @@ const os = require('os');
   check(await hasPicture(audience), 'and shows in the audience window');
   const mic = await page.evaluate(() => navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => (s.getTracks().forEach((t) => t.stop()), 'allowed'), (e) => e.name));
   check(mic === 'NotAllowedError', 'the microphone is not opened to the app', mic);
+  // MIDI controllers are allowed for the app's own pages (asked for the way the app asks: no system-exclusive messages).
+  const midi = await page.evaluate(() => navigator.requestMIDIAccess({ sysex: false }).then((a) => (a.sysexEnabled ? 'allowed with sysex' : 'allowed'), (e) => e.name));
+  // A machine with no MIDI system at all (a bare test server) fails later, with InvalidStateError; a refusal is NotAllowedError.
+  check(midi === 'allowed' || midi === 'InvalidStateError', `MIDI is not refused to the app (${midi === 'allowed' ? 'opened' : 'this machine has no MIDI system'})`, midi);
   await page.getByRole('tab', { name: 'Media' }).click();
 
   // Network outputs hosted by the desktop app.

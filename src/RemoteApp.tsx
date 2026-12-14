@@ -150,6 +150,17 @@ export function RemoteApp() {
         <button type="submit">Send</button>
       </form>
 
+      {!!deck?.macros?.length && (
+        <div className="remote-macros" aria-label="Macros">
+          {deck.macros.map((m) => (
+            <button key={m.id} style={{ borderColor: m.color }} onClick={() => command({ name: 'macro', macro: m.id })}>
+              <i style={{ background: m.color }} />
+              {m.name}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="remote-clears">
         <button className="all" onClick={() => command({ name: 'clear', layer: 'all' })}>Clear All</button>
         <button onClick={() => command({ name: 'clear', layer: 'slide' })}>Slide</button>

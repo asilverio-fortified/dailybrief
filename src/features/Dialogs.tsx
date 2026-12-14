@@ -340,6 +340,13 @@ export function SettingsDialog() {
         <button className="btn" onClick={() => setUI({ dialog: 'stage' })}>Stage layouts…</button>
       </div>
 
+      <h3 className="form-title">Automation</h3>
+      <div className="row">
+        <p className="hint grow">Macros do several things with one button. Controllers — a MIDI pad or pedal, a Stream Deck, a script — can run them and move the slides.</p>
+        <button className="btn" onClick={() => setUI({ dialog: 'macros' })}>Macros…</button>
+        <button className="btn" onClick={() => setUI({ dialog: 'control' })}>Control…</button>
+      </div>
+
       <h3 className="form-title">Media transition</h3>
       <div className="form-grid">
         <label className="field">

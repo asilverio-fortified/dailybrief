@@ -94,7 +94,8 @@ export function PreviewPanel() {
   const stageScreen = screens.find((sc) => sc.kind === 'stage');
   const stageLayout = stageLayouts.find((l) => l.id === stageScreen?.stageLayoutId) ?? stageLayouts[0];
   const anything = !!(live.slide || live.announcement || live.media || live.video || live.props.length || live.message || live.audio);
-  const slideTimed = useApp((s) => !!(live.slide && s.doc.presentations[live.slide.presentationId]?.advance));
+  // Timed by the presentation, or by this slide's own timing.
+  const slideTimed = useApp((s) => !!(live.slide && (s.doc.presentations[live.slide.presentationId]?.advance || typeof live.slide.slide.advance === 'number')));
 
   return (
     <aside className="preview-panel">

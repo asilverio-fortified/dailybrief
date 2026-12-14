@@ -31,6 +31,8 @@ const MEDIA_WAIT_MS = 15000;
 const MAX_MEDIA_BYTES = 4 * 1024 ** 3;
 const PIN_TRIES = 5;
 const PIN_LOCK_MS = 60_000;
+const CONTROL_BODY_BYTES = 4096;
+const CONTROL_REPLY_MS = 1500;
 
 function isLoopback(addr) {
   return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
@@ -108,6 +110,150 @@ async function startNetworkServer(opts) {
         }
       : {};
   };
+
+  /** Checks a PIN for an address, counting wrong ones: 'ok' | 'wrong' | 'locked' | 'disabled'. */
+  const checkPin = (ip, pin) => {
+    const now = Date.now();
+    const rec = pinFails.get(ip) ?? { fails: 0, until: 0 };
+    if (rec.until > now) return 'locked';
+    if (!config.remote) return 'disabled';
+    if (config.pin.length >= 4 && safeEqual(String(pin ?? ''), config.pin)) {
+      pinFails.delete(ip);
+      return 'ok';
+    }
+    rec.fails++;
+    if (rec.fails >= PIN_TRIES) {
+      rec.fails = 0;
+      rec.until = now + PIN_LOCK_MS;
+    }
+    pinFails.set(ip, rec);
+    return 'wrong';
+  };
+
+  const json = (res, status, body) => send(res, status, JSON.stringify(body), { 'Content-Type': MIME['.json'] });
+
+  /**
+   * The control API, for button boxes and scripts: the same commands as the
+   * phone remote, behind the same switch and PIN. A page on another site
+   * cannot use it from a browser: requests carrying a foreign Origin are
+   * refused and no cross-origin headers are ever sent.
+   */
+  const controlAllowed = (req, res) => {
+    const origin = req.headers.origin;
+    if (origin) {
+      let same = false;
+      try {
+        same = new URL(origin).host === req.headers.host;
+      } catch { /* "null" and the like */ }
+      if (!same) return json(res, 403, { ok: false, error: 'Not available to other sites' }), false;
+    }
+    const m = /^Bearer (.+)$/.exec(req.headers.authorization ?? '');
+    // A button set up without a PIN is a mistake, not a guess: it does not count towards the lock-out.
+    if (!m) return json(res, 401, { ok: false, error: 'Send the remote PIN as "Authorization: Bearer <PIN>"' }), false;
+    const state = checkPin(req.socket.remoteAddress ?? '', m[1]);
+    if (state === 'ok') return true;
+    if (state === 'locked') json(res, 429, { ok: false, error: 'Too many wrong PINs. Wait a minute.' });
+    else if (state === 'disabled') json(res, 403, { ok: false, error: 'Remote control is switched off in Settings' });
+    else json(res, 401, { ok: false, error: 'Send the remote PIN as "Authorization: Bearer <PIN>"' });
+    return false;
+  };
+
+  /** The request body as text; undefined when it is over the limit, null when it could not be read. */
+  const readBody = (req, limit) => new Promise((resolve) => {
+    if (Number(req.headers['content-length']) > limit) return resolve(undefined);
+    const chunks = [];
+    let size = 0;
+    let done = false;
+    const finish = (value) => {
+      if (done) return;
+      done = true;
+      resolve(value);
+    };
+    req.on('data', (c) => {
+      if (done) return;
+      size += c.length;
+      if (size > limit) finish(undefined);
+      else chunks.push(c);
+    });
+    req.on('end', () => finish(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', () => finish(null));
+  });
+
+  /** @type {Map<string, (ok: boolean) => void>} */
+  const pendingReplies = new Map();
+
+  async function control(req, res) {
+    if (req.method !== 'POST') return json(res, 405, { ok: false, error: 'Use POST' });
+    if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) return json(res, 415, { ok: false, error: 'Send JSON (Content-Type: application/json)' });
+    if (!controlAllowed(req, res)) return;
+    const raw = await readBody(req, CONTROL_BODY_BYTES);
+    if (raw === undefined) {
+      // Answer, then hang up rather than read the rest.
+      res.on('finish', () => req.destroy());
+      return json(res, 413, { ok: false, error: 'Too large' });
+    }
+    let body = null;
+    try {
+      body = raw === null ? null : JSON.parse(raw);
+    } catch { /* handled below */ }
+    if (!body || typeof body !== 'object' || typeof body.command !== 'string') return json(res, 400, { ok: false, error: 'Expected {"command": "..."}' });
+    if (!operator || operator.readyState !== 1) return json(res, 503, { ok: false, error: 'The operator screen is not running' });
+    const { command, ...rest } = body;
+    const reply = crypto.randomBytes(6).toString('hex');
+    const ok = await new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        pendingReplies.delete(reply);
+        resolve(null);
+      }, CONTROL_REPLY_MS);
+      pendingReplies.set(reply, (result) => {
+        clearTimeout(timer);
+        pendingReplies.delete(reply);
+        resolve(result);
+      });
+      toOperator({ type: 'cmd', cmd: { ...rest, name: command }, reply });
+    });
+    if (ok === null) return json(res, 202, { ok: true, note: 'Sent; the operator screen did not confirm in time' });
+    if (!ok) return json(res, 404, { ok: false, error: 'Unknown command, or nothing by that name' });
+    return json(res, 200, { ok: true });
+  }
+
+  function status(req, res) {
+    if (req.method !== 'GET') return json(res, 405, { ok: false, error: 'Use GET' });
+    if (!controlAllowed(req, res)) return;
+    let live = null;
+    let deck = null;
+    try {
+      live = lastState ? JSON.parse(lastState).live : null;
+      deck = lastDeck ? JSON.parse(lastDeck).deck : null;
+    } catch { /* nothing published yet */ }
+    const cur = live?.slide ?? null;
+    return json(res, 200, {
+      app: 'stagelight',
+      operator: !!operator && operator.readyState === 1,
+      slide: cur
+        ? {
+            presentation: cur.presentationTitle,
+            index: cur.index,
+            total: cur.total,
+            group: cur.groupName,
+            text: deck && deck.presentationId === cur.presentationId ? (deck.slides[cur.index]?.text ?? null) : null,
+          }
+        : null,
+      live: live
+        ? {
+            slide: !!live.slide,
+            announcements: !!live.announcement,
+            media: live.media?.item?.name ?? null,
+            video: live.video?.input?.name ?? null,
+            audio: live.audio?.item?.name ?? null,
+            props: (live.props ?? []).map((p) => p.name),
+            message: live.message?.text ?? null,
+          }
+        : null,
+      open: deck ? { title: deck.title, slides: deck.slides.length } : null,
+      macros: (deck?.macros ?? []).map((m) => ({ id: m.id, name: m.name })),
+    });
+  }
 
   const isOperatorRequest = (req) => {
     const m = /^Bearer (.+)$/.exec(req.headers.authorization ?? '');
@@ -214,6 +360,13 @@ async function startNetworkServer(opts) {
         return send(res, 405, 'Method not allowed');
       }
 
+      if (pathname === '/api/control') {
+        return void control(req, res).catch(() => {
+          if (!res.headersSent) json(res, 500, { ok: false, error: 'Something went wrong' });
+        });
+      }
+      if (pathname === '/api/status') return status(req, res);
+
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
 
       const mediaGet = /^\/media\/([^/]+)$/.exec(pathname);
@@ -288,6 +441,8 @@ async function startNetworkServer(opts) {
         config = { remote: !!msg.remote, pin: String(msg.pin ?? '') };
         if (!config.remote) for (const c of clients.values()) c.authed = false;
         broadcast(JSON.stringify({ type: 'remote', enabled: config.remote }));
+      } else if (msg.type === 'cmd-result' && typeof msg.reply === 'string') {
+        pendingReplies.get(msg.reply)?.(!!msg.ok);
       } else if (msg.type === 'rtc' && typeof msg.to === 'string') {
         for (const [sock, c] of clients) {
           if (c.id === msg.to && sock.readyState === 1) sock.send(JSON.stringify({ type: 'rtc', data: msg.data }));
@@ -318,22 +473,9 @@ async function startNetworkServer(opts) {
         client.screen = typeof msg.screen === 'string' && ID_RE.test(msg.screen) ? msg.screen : null;
         reportClients();
       } else if (msg.type === 'auth') {
-        const now = Date.now();
-        const rec = pinFails.get(ip) ?? { fails: 0, until: 0 };
-        if (rec.until > now) return ws.send(JSON.stringify({ type: 'auth', ok: false, reason: 'locked' }));
-        const ok = config.remote && config.pin.length >= 4 && safeEqual(msg.pin ?? '', config.pin);
-        if (ok) {
-          pinFails.delete(ip);
-          client.authed = true;
-        } else {
-          rec.fails++;
-          if (rec.fails >= PIN_TRIES) {
-            rec.fails = 0;
-            rec.until = now + PIN_LOCK_MS;
-          }
-          pinFails.set(ip, rec);
-        }
-        ws.send(JSON.stringify({ type: 'auth', ok, reason: ok ? undefined : config.remote ? 'wrong' : 'disabled' }));
+        const state = checkPin(ip, msg.pin);
+        client.authed = state === 'ok';
+        ws.send(JSON.stringify({ type: 'auth', ok: state === 'ok', reason: state === 'ok' ? undefined : state }));
       } else if (msg.type === 'cmd') {
         if (!client.authed || !config.remote) return ws.send(JSON.stringify({ type: 'auth', ok: false, reason: 'required' }));
         toOperator({ type: 'cmd', cmd: msg.cmd });

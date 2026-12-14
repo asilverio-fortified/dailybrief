@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { EyeOff, Plus, Repeat, X } from 'lucide-react';
+import { EyeOff, Plus, Repeat, Timer, X, Zap } from 'lucide-react';
 import type { ID, Presentation } from '../types';
 import { useApp } from '../store/store';
 import { ScaledStage } from '../engine/Stage';
 import { SlideView } from '../engine/SlideView';
 import { activeArrangement, addSlide, applyTheme, flatten, layerOf, nudgeSlide, removeSlide, startGroupAt } from '../lib/presentation';
 import { cloneSlide, uid } from '../lib/util';
+import { describeAction, MEDIA_DRAG } from '../lib/actions';
 import { InlineEdit, useContextMenu } from './ui';
 
 const ADVANCE_SECONDS = [3, 5, 8, 10, 15, 20, 30, 45, 60, 90, 120];
@@ -176,8 +177,10 @@ export function ShowView() {
   const selected = useApp((s) => s.ui.slideId);
   // The slide this presentation has live, on whichever layer it plays on.
   const liveSlide = useApp((s) => (p ? s.live[layerOf(p)] : null));
+  const doc = useApp((s) => s.doc);
   const { edit, goLive, setUI } = useApp.getState();
   const [openMenu, menuEl] = useContextMenu();
+  const [dropOn, setDropOn] = useState<number | null>(null);
 
   if (!p) {
     return (
@@ -193,8 +196,24 @@ export function ShowView() {
   const mutate = (fn: (pp: Presentation) => void) => edit((d) => fn(d.presentations[p.id]));
   const liveIndex = liveSlide?.presentationId === p.id ? liveSlide.index : -1;
 
+  /** Media dragged from the bin becomes an action on the slide it lands on. */
+  const dropMedia = (slideId: ID, mediaId: ID) => {
+    const item = doc.media.find((m) => m.id === mediaId);
+    if (!item) return;
+    const type = item.kind === 'audio' ? ('audio' as const) : ('media' as const);
+    mutate((pp) => {
+      for (const g of pp.groups)
+        for (const s of g.slides)
+          if (s.id === slideId) {
+            // One background and one track per slide: a new one replaces the old.
+            s.actions = [...(s.actions ?? []).filter((a) => a.type !== type), { id: uid(), type, mediaId }];
+          }
+    });
+  };
+
   const slideMenu = (slideId: ID, index: number, enabled: boolean) => [
     { label: 'Edit Slide', onClick: () => setUI({ view: 'edit', slideId, elementId: null, editTarget: { kind: 'slide' } }) },
+    { label: 'Actions and timing…', onClick: () => setUI({ slideId, dialog: 'slideActions' }) },
     {
       label: 'New Slide After',
       onClick: () => {
@@ -277,7 +296,22 @@ export function ShowView() {
             key={`${f.index}-${f.slide.id}`}
             className={`slide-cell ${f.index === liveIndex ? 'live' : ''} ${selected === f.slide.id && liveSlide?.slideId !== f.slide.id ? 'selected' : ''} ${f.slide.enabled ? '' : 'disabled'} ${f.firstOfGroup ? 'group-start' : ''}`}
             data-slide-index={f.index}
+            data-drop={dropOn === f.index || undefined}
             onClick={() => goLive(p.id, f.index)}
+            onDragOver={(e) => {
+              if (!e.dataTransfer.types.includes(MEDIA_DRAG)) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'copy';
+              if (dropOn !== f.index) setDropOn(f.index);
+            }}
+            onDragLeave={() => setDropOn((i) => (i === f.index ? null : i))}
+            onDrop={(e) => {
+              const mediaId = e.dataTransfer.getData(MEDIA_DRAG);
+              setDropOn(null);
+              if (!mediaId) return;
+              e.preventDefault();
+              dropMedia(f.slide.id, mediaId);
+            }}
             onContextMenu={(e) => {
               setUI({ slideId: f.slide.id });
               openMenu(e, slideMenu(f.slide.id, f.index, f.slide.enabled));
@@ -289,6 +323,22 @@ export function ShowView() {
             <div className="cell-foot" style={{ background: f.group.color }}>
               <span className="num">{f.index + 1}</span>
               <span className="grow ellipsis">{f.group.name}</span>
+              {typeof f.slide.advance === 'number' && (
+                <span className="cell-badge" data-badge="timing" title={`Goes to the next slide after ${f.slide.advance} s`}>
+                  <Timer size={11} />
+                  {f.slide.advance}s
+                </span>
+              )}
+              {!!f.slide.actions?.length && (
+                <span
+                  className="cell-badge"
+                  data-badge="actions"
+                  title={f.slide.actions.map((a) => describeAction(a, doc) ?? 'Missing target').join('\n')}
+                >
+                  <Zap size={11} />
+                  {f.slide.actions.length}
+                </span>
+              )}
               {!f.slide.enabled && <EyeOff size={12} />}
               {f.firstOfGroup && f.group.hotkey && <kbd>{f.group.hotkey.toUpperCase()}</kbd>}
             </div>

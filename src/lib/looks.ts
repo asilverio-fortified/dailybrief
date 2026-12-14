@@ -127,7 +127,7 @@ export function themedSlide(slide: Slide, theme: Theme): Slide {
 export function migrateDoc(input: unknown): Doc | null {
   const d = input as Record<string, unknown> | null;
   if (!d || typeof d !== 'object' || !d.presentations || !Array.isArray(d.playlists) || !d.settings) return null;
-  if (typeof d.version !== 'number' || d.version < 1 || d.version > 4) return null;
+  if (typeof d.version !== 'number' || d.version < 1 || d.version > 5) return null;
   const doc = d as unknown as Doc & { settings: Doc['settings'] & { displays?: { audience: number | null; stage: number | null } } };
 
   if (!Array.isArray(doc.screens) || !doc.screens.length) {
@@ -169,7 +169,10 @@ export function migrateDoc(input: unknown): Doc | null {
   for (const screen of doc.screens) {
     if (screen.stageLayoutId && !doc.stageLayouts.some((l) => l.id === screen.stageLayoutId)) screen.stageLayoutId = null;
   }
-  doc.version = 4;
+  // Version 5 added actions on slides, macros and controller bindings.
+  if (!Array.isArray(doc.macros)) doc.macros = [];
+  doc.settings.midi ??= { enabled: false, bindings: [] };
+  doc.version = 5;
   return doc;
 }
 

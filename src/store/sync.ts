@@ -5,7 +5,7 @@
 // messages: a BroadcastChannel for windows on this machine, and a WebSocket
 // (via the network server) for other devices.
 import { useEffect, useRef, useState } from 'react';
-import type { Deck, LiveState } from '../types';
+import type { ControlCommand, Deck, LiveState } from '../types';
 import { setClockOffset } from '../engine/Stage';
 import { useApp } from './store';
 import { setViewerLink, viewerSignal, type VideoSignal } from './videoLink';
@@ -185,13 +185,7 @@ export function useRemoteLive(screen: string, network: boolean): { live: LiveSta
   return { live, connected };
 }
 
-export type RemoteCommand =
-  | { name: 'next' }
-  | { name: 'prev' }
-  | { name: 'clear'; layer: 'all' | 'slide' | 'media' | 'video' | 'props' | 'messages' | 'audio' | 'announcements' }
-  | { name: 'goto'; index: number }
-  | { name: 'open'; itemId: string }
-  | { name: 'stageMessage'; text: string };
+export type RemoteCommand = ControlCommand;
 
 export type RemoteAuth = 'unknown' | 'ok' | 'wrong' | 'locked' | 'disabled';
 

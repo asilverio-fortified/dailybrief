@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
-import type { AutoAdvance, Doc, ID, LiveSlide, LiveState, MessageDef, Presentation, TimerRuntime } from '../types';
+import type { Action, AutoAdvance, Doc, ID, LiveSlide, LiveState, MessageDef, Presentation, TimerRuntime } from '../types';
 import { copyrightLine, flatten, layerOf, stepIndex, type SlideLayer } from '../lib/presentation';
 import { STOPPED, elapsedMs, fillMessage } from '../lib/timers';
 import { uid } from '../lib/util';
@@ -12,8 +12,8 @@ import { seedDoc } from './seed';
 const DOC_KEY = 'stagelight:doc';
 
 export type View = 'show' | 'edit' | 'reflow' | 'bible';
-export type DockTab = 'media' | 'video' | 'audio' | 'timers' | 'messages' | 'props';
-export type Dialog = null | 'import' | 'importFiles' | 'settings' | 'themes' | 'shortcuts' | 'screens' | 'stage';
+export type DockTab = 'media' | 'video' | 'audio' | 'timers' | 'messages' | 'props' | 'macros';
+export type Dialog = null | 'import' | 'importFiles' | 'settings' | 'themes' | 'shortcuts' | 'screens' | 'stage' | 'slideActions' | 'macros' | 'control';
 
 /** What the slide editor is editing: a presentation slide or a prop. */
 export type EditTarget = { kind: 'slide' } | { kind: 'prop'; propId: ID };
@@ -74,7 +74,11 @@ interface AppState {
   setAdvance: (presentationId: ID, advance: AutoAdvance | null) => void;
   setDestination: (presentationId: ID, destination: 'slides' | 'announcements') => void;
   jumpToGroupHotkey: (key: string) => boolean;
-  triggerMedia: (mediaId: ID) => void;
+  /** `keepSlide`: a foreground video normally takes the slide off; a slide that fires one stays as the cue. */
+  triggerMedia: (mediaId: ID, keepSlide?: boolean) => void;
+  /** Runs actions in order. From a slide, what is already live is left running and the slide itself is never cleared. */
+  runActions: (actions: Action[], source?: 'slide' | 'macro', depth?: number) => void;
+  runMacro: (macroId: ID) => void;
   triggerAudio: (mediaId: ID) => void;
   /** Takes a video input (camera) live on the bottom layer. */
   triggerVideo: (inputId: ID) => void;
@@ -145,10 +149,12 @@ function syncLive(live: LiveState, doc: Doc, before: Doc | null): void {
 
 /** When a slide should move on by itself, or null if it should wait for the operator. */
 function armed(p: Presentation, index: number, paused: boolean, now: number): LiveSlide['auto'] {
-  const adv = p.advance;
-  if (!adv || paused || !(adv.seconds > 0)) return null;
-  if (stepIndex(flatten(p), index, 1, adv.loop) < 0) return null;
-  const ms = Math.max(1, adv.seconds) * 1000;
+  const flat = flatten(p);
+  // A slide's own timing wins over the presentation's.
+  const seconds = flat[index]?.slide.advance ?? p.advance?.seconds;
+  if (paused || !seconds || !(seconds > 0)) return null;
+  if (stepIndex(flat, index, 1, p.advance?.loop ?? false) < 0) return null;
+  const ms = Math.max(1, seconds) * 1000;
   return { at: now + ms, ms };
 }
 
@@ -278,6 +284,7 @@ export const useApp = create<AppState>()(
           s.liveContext = { playlistId: ui.playlistId, playlistItemId: ui.playlistItemId };
         }
       });
+      if (entry.slide.actions?.length) get().runActions(entry.slide.actions, 'slide');
     },
 
     next: () => {
@@ -358,7 +365,8 @@ export const useApp = create<AppState>()(
       const cur = live[layer];
       if (!cur || cur.key !== key || !cur.auto) return;
       const p = doc.presentations[cur.presentationId];
-      const i = p?.advance ? stepIndex(flatten(p), cur.index, 1, p.advance.loop) : -1;
+      // The presentation's timing, or just this slide's own.
+      const i = p ? stepIndex(flatten(p), cur.index, 1, p.advance?.loop ?? false) : -1;
       if (p && i >= 0) goLive(p.id, i);
       else set((s) => void (s.live[layer] && (s.live[layer]!.auto = null)));
     },
@@ -414,14 +422,89 @@ export const useApp = create<AppState>()(
       return true;
     },
 
-    triggerMedia: (mediaId) => {
-      const item = get().doc.media.find((m) => m.id === mediaId);
+    triggerMedia: (mediaId, keepSlide = false) => {
+      const item = get().doc.media.find((m) => m.id === mediaId && m.kind !== 'audio');
       if (!item) return;
       set((s) => {
         s.live.media = { key: uid(), item, playback: playbackFrom(Date.now()) };
         // A foreground video has the room to itself.
-        if (isForeground(item)) s.live.slide = null;
+        if (isForeground(item) && !keepSlide) s.live.slide = null;
       });
+    },
+
+    runActions: (actions, source = 'macro', depth = 0) => {
+      const fromSlide = source === 'slide';
+      for (const a of actions) {
+        const s = get();
+        const { doc, live } = s;
+        switch (a.type) {
+          case 'media':
+            // Slides that share a background do not restart it on every click.
+            if (!(fromSlide && live.media?.item.id === a.mediaId)) s.triggerMedia(a.mediaId, fromSlide);
+            break;
+          case 'audio':
+            if (!(fromSlide && live.audio?.item.id === a.mediaId)) s.triggerAudio(a.mediaId);
+            break;
+          case 'video':
+            if (!(fromSlide && live.video?.input.id === a.inputId)) s.triggerVideo(a.inputId);
+            break;
+          case 'clear':
+            if (!fromSlide) s.clear(a.layer);
+            else if (a.layer === 'all') for (const l of ['media', 'video', 'announcements', 'props', 'messages', 'audio'] as const) get().clear(l);
+            else if (a.layer !== 'slide') s.clear(a.layer);
+            break;
+          case 'timer':
+            if (!doc.timers.some((t) => t.id === a.timerId)) break;
+            if (a.op === 'pause') s.timerPause(a.timerId);
+            else if (a.op === 'reset') s.timerReset(a.timerId);
+            else {
+              if (a.op === 'restart') s.timerReset(a.timerId);
+              get().timerStart(a.timerId);
+            }
+            break;
+          case 'prop': {
+            const on = live.props.some((p) => p.id === a.propId);
+            if (on !== (a.op === 'show')) s.toggleProp(a.propId);
+            break;
+          }
+          case 'message': {
+            const def = doc.messages.find((m) => m.id === a.messageId);
+            if (a.op === 'show' && def) s.showMessage(def, a.values ?? {});
+            else if (a.op === 'hide' && live.message?.messageId === a.messageId) s.clear('messages');
+            break;
+          }
+          case 'look':
+            if (doc.settings.lookId !== a.lookId && doc.looks.some((l) => l.id === a.lookId)) {
+              s.edit((d) => void (d.settings.lookId = a.lookId));
+            }
+            break;
+          case 'stageLayout': {
+            if (!doc.stageLayouts.some((l) => l.id === a.layoutId)) break;
+            const first = doc.stageLayouts[0].id;
+            const targets = doc.screens.filter((sc) => sc.kind === 'stage' && (!a.screenId || sc.id === a.screenId) && (sc.stageLayoutId ?? first) !== a.layoutId);
+            if (targets.length) {
+              s.edit((d) => {
+                for (const sc of d.screens) if (targets.some((t) => t.id === sc.id)) sc.stageLayoutId = a.layoutId;
+              });
+            }
+            break;
+          }
+          case 'stageMessage':
+            s.setStageMessage(a.text.slice(0, 200));
+            break;
+          case 'macro': {
+            // A macro may run others, but not without end.
+            const macro = depth < 4 ? doc.macros.find((m) => m.id === a.macroId) : undefined;
+            if (macro) s.runActions(macro.actions, source, depth + 1);
+            break;
+          }
+        }
+      }
+    },
+
+    runMacro: (macroId) => {
+      const macro = get().doc.macros.find((m) => m.id === macroId);
+      if (macro) get().runActions(macro.actions);
     },
 
     triggerVideo: (inputId) => {

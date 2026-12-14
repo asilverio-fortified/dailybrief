@@ -605,3 +605,53 @@ body.is-remote #root { height: 100dvh; }
 .stage-box-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .stage-screens { display: flex; flex-direction: column; gap: 6px; }
 .row.tight { margin: 0; align-items: center; gap: 6px; }
+
+/* ------------------------------------------------ actions, macros, control */
+.actions-editor { display: flex; flex-direction: column; gap: 6px; }
+.actions-editor > .hint { margin: 2px 0 4px; }
+.action-row { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 10px; background: var(--bg-2); border: 1px solid var(--line-soft); border-radius: var(--radius); }
+.action-row.broken { border-color: rgba(239,68,68,.55); }
+.action-kind { display: inline-flex; align-items: center; gap: 7px; width: 122px; flex: none; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.action-kind svg { color: var(--muted); flex: none; }
+.action-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1 1 0; min-width: 0; }
+.action-fields select { height: 28px; max-width: 220px; }
+.action-fields select.missing, .grid-table select.missing { border-color: rgba(239,68,68,.6); color: #fca5a5; }
+.action-value { height: 28px; width: 130px; }
+.action-value.wide { flex: 1 1 200px; width: auto; }
+.action-row .row.tools { margin: 0; flex: none; }
+.action-add { align-self: flex-start; height: 30px; margin-top: 2px; }
+.slide-actions-for { margin: 0 0 10px; }
+.slide-advance { width: 96px; }
+.macro-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.look-edit > .swatches { grid-template-columns: repeat(auto-fill, 22px); margin: 2px 0 12px; }
+.look-edit > .hint { margin-top: 12px; }
+
+.cell-badge { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; height: 15px; border-radius: 3px; background: rgba(0,0,0,.32); font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; flex: none; }
+.slide-cell[data-drop] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+
+.macro-bin { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 10px; }
+.macro-btn { --macro: var(--bg-4); display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 1px 8px; width: 176px; height: 58px; padding: 0 12px; flex: none; text-align: left; color: var(--text); cursor: pointer; background: color-mix(in srgb, var(--macro) 22%, var(--bg-2)); border: 1px solid color-mix(in srgb, var(--macro) 70%, transparent); border-left-width: 5px; border-radius: 7px; transition: background .12s, box-shadow .2s; }
+.macro-btn:hover { background: color-mix(in srgb, var(--macro) 34%, var(--bg-2)); }
+.macro-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.macro-btn.ran { box-shadow: 0 0 0 2px var(--live), 0 0 18px rgba(255,154,31,.35); }
+.macro-btn svg { grid-row: span 2; color: color-mix(in srgb, var(--macro) 60%, #fff); }
+.macro-btn .macro-name { font-size: 13px; font-weight: 600; align-self: end; }
+.macro-btn small { font-size: 10.5px; color: var(--muted); align-self: start; }
+.macro-btn.edit { background: transparent; border: 1px dashed var(--line); color: var(--muted); }
+.macro-btn.edit:hover { color: var(--text); background: var(--bg-2); }
+.macro-btn.edit svg { color: inherit; }
+
+.form-title.first { margin-top: 0; }
+.midi-table { margin-top: 10px; }
+.midi-table td:first-child { white-space: nowrap; font-weight: 600; }
+.grid-table select.midi-channel { margin-left: 10px; width: auto; font-weight: 400; }
+.midi-table td:last-child { width: 34px; text-align: right; }
+.midi-wait { color: var(--live); font-weight: 600; }
+.code-block { margin: 8px 0 12px; padding: 10px 12px; background: #0b0d12; border: 1px solid var(--line-soft); border-radius: var(--radius); font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-all; user-select: all; }
+.api-table code { font: 11.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #cbd5e1; user-select: all; }
+.api-table td:first-child { white-space: nowrap; }
+.api-table td:last-child { color: var(--muted); }
+
+.remote-macros { display: flex; gap: 8px; flex: none; overflow-x: auto; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
+.remote .remote-macros button { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 14px; font-size: 13px; font-weight: 600; white-space: nowrap; flex: none; }
+.remote-macros i { width: 9px; height: 9px; border-radius: 50%; flex: none; }

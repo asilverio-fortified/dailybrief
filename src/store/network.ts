@@ -5,6 +5,7 @@
 // Settings) or is the stand-alone server this page was loaded from.
 import { create } from 'zustand';
 import { hostGone, hostSignal } from './videoLink';
+import { findByIdOrName } from '../lib/actions';
 import type { Deck } from '../types';
 import { flatten } from '../lib/presentation';
 import { slideText } from '../lib/util';
@@ -58,42 +59,71 @@ export function buildDeck(): Deck {
       const title = doc.presentations[it.presentationId]?.title;
       return title ? [{ id: it.id, title, header: false, active: it.id === ui.playlistItemId }] : [];
     }),
+    macros: doc.macros.map((m) => ({ id: m.id, name: m.name, color: m.color })),
   };
 }
 
 const CLEAR_LAYERS = ['all', 'slide', 'media', 'video', 'props', 'messages', 'audio', 'announcements'] as const;
+const TIMER_OPS = ['start', 'pause', 'reset', 'restart'] as const;
 
-/** Executes a remote-control command. Input comes from the network, so every field is checked. */
-export function runRemoteCommand(input: unknown): void {
+/**
+ * Executes a command from a controller: the phone remote, the HTTP API or a
+ * MIDI binding. Input can come from the network, so every field is checked.
+ * Returns whether the command named something that exists.
+ */
+export function runRemoteCommand(input: unknown): boolean {
   const cmd = input as Partial<RemoteCommand> & Record<string, unknown>;
   const s = useApp.getState();
   switch (cmd?.name) {
     case 'next':
-      return s.next();
+      s.next();
+      return true;
     case 'prev':
-      return s.prev();
+      s.prev();
+      return true;
     case 'clear': {
       const layer = CLEAR_LAYERS.find((l) => l === cmd.layer);
       if (layer) s.clear(layer);
-      return;
+      return !!layer;
     }
     case 'goto':
       if (s.ui.presentationId && Number.isInteger(cmd.index) && (cmd.index as number) >= 0) {
         s.goLive(s.ui.presentationId, cmd.index as number);
+        return true;
       }
-      return;
+      return false;
     case 'open': {
       const playlist = s.doc.playlists.find((pl) => pl.id === s.ui.playlistId);
       const item = playlist?.items.find((it) => it.id === cmd.itemId);
       if (item?.type === 'presentation' && s.doc.presentations[item.presentationId]) {
         s.openPresentation(item.presentationId, item.id);
+        return true;
       }
-      return;
+      return false;
     }
     case 'stageMessage':
-      if (typeof cmd.text === 'string') s.setStageMessage(cmd.text.slice(0, 200));
-      return;
+      if (typeof cmd.text !== 'string') return false;
+      s.setStageMessage(cmd.text.slice(0, 200));
+      return true;
+    case 'macro': {
+      const macro = findByIdOrName(s.doc.macros, cmd.macro);
+      if (macro) s.runMacro(macro.id);
+      return !!macro;
+    }
+    case 'look': {
+      const look = findByIdOrName(s.doc.looks, cmd.look);
+      if (look && look.id !== s.doc.settings.lookId) s.edit((d) => void (d.settings.lookId = look.id));
+      return !!look;
+    }
+    case 'timer': {
+      const timer = findByIdOrName(s.doc.timers, cmd.timer);
+      const op = TIMER_OPS.find((o) => o === cmd.op);
+      if (!timer || !op) return false;
+      s.runActions([{ id: 'cmd', type: 'timer', timerId: timer.id, op }]);
+      return true;
+    }
   }
+  return false;
 }
 
 async function standaloneInfo(): Promise<ServerInfo | null> {
@@ -182,7 +212,7 @@ export function startNetwork(): () => void {
       sendDeck(true);
     };
     sock.onmessage = (e) => {
-      let msg: { type?: string; counts?: Record<string, number>; remotes?: number; id?: string; cmd?: unknown; from?: string; data?: unknown };
+      let msg: { type?: string; counts?: Record<string, number>; remotes?: number; id?: string; cmd?: unknown; reply?: string; from?: string; data?: unknown };
       try {
         msg = JSON.parse(String(e.data));
       } catch {
@@ -190,7 +220,11 @@ export function startNetwork(): () => void {
       }
       if (msg.type === 'clients') useNet.setState({ clients: msg.counts ?? {}, remotes: msg.remotes ?? 0 });
       else if (msg.type === 'need-media' && typeof msg.id === 'string') void upload(msg.id);
-      else if (msg.type === 'cmd') runRemoteCommand(msg.cmd);
+      else if (msg.type === 'cmd') {
+        const ok = runRemoteCommand(msg.cmd);
+        // The HTTP API waits to hear whether the command meant anything.
+        if (typeof msg.reply === 'string') sendRaw({ type: 'cmd-result', reply: msg.reply, ok });
+      }
       else if (msg.type === 'rtc' && typeof msg.from === 'string') {
         const to = msg.from;
         void hostSignal(to, msg.data, (data) => sendRaw({ type: 'rtc', to, data }));

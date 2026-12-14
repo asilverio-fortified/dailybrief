@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Clock, Image, MessageSquare, Music, Pause, Pencil, Play, Plus, Repeat, RotateCcw, Shapes, Square, Trash2, Upload, Video } from 'lucide-react';
+import { ChevronDown, ChevronUp, Clock, Image, MessageSquare, Music, Pause, Pencil, Play, Plus, Repeat, RotateCcw, Shapes, Square, Trash2, Upload, Video, Zap } from 'lucide-react';
 import type { MediaItem, MessageDef, TimerDef, VideoInput } from '../types';
 import { useApp, type DockTab } from '../store/store';
 import { deleteBlob, importMediaFile } from '../store/mediaStore';
@@ -10,6 +10,7 @@ import { MediaThumb, SlideView } from '../engine/SlideView';
 import { messageFields, timerSeconds, timerText } from '../lib/timers';
 import { makeSlide, makeTextElement, uid } from '../lib/util';
 import { formatTime, isForeground } from '../lib/playback';
+import { describeAction, MEDIA_DRAG } from '../lib/actions';
 import { InlineEdit, useContextMenu } from './ui';
 
 // ---------------------------------------------------------------- media ----
@@ -75,6 +76,11 @@ function MediaBin() {
         <button
           key={m.id}
           className={`media-cell ${liveMediaId === m.id ? 'live' : ''}`}
+          draggable
+          onDragStart={(e) => {
+            e.dataTransfer.setData(MEDIA_DRAG, m.id);
+            e.dataTransfer.effectAllowed = 'copy';
+          }}
           onClick={() => (liveMediaId === m.id ? clear('media') : triggerMedia(m.id))}
           onContextMenu={(e) =>
             openMenu(e, [
@@ -297,7 +303,15 @@ function AudioBin() {
       {tracks.map((m) => {
         const live = liveId === m.id;
         return (
-          <div key={m.id} className={`timer-row audio-row ${live ? 'running' : ''}`}>
+          <div
+            key={m.id}
+            className={`timer-row audio-row ${live ? 'running' : ''}`}
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.setData(MEDIA_DRAG, m.id);
+              e.dataTransfer.effectAllowed = 'copy';
+            }}
+          >
             <button
               className="icon-btn"
               aria-label={live ? `Stop ${m.name}` : `Play ${m.name}`}
@@ -610,6 +624,50 @@ function Props() {
   );
 }
 
+// --------------------------------------------------------------- macros ----
+
+function Macros() {
+  const doc = useApp((s) => s.doc);
+  const { runMacro, setUI } = useApp.getState();
+  const [ran, setRan] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!ran) return;
+    const t = setTimeout(() => setRan(null), 600);
+    return () => clearTimeout(t);
+  }, [ran]);
+
+  return (
+    <div className="dock-body macro-bin">
+      {doc.macros.map((m) => {
+        const steps = m.actions.map((a) => describeAction(a, doc) ?? 'Missing target');
+        return (
+          <button
+            key={m.id}
+            className={`macro-btn ${ran === m.id ? 'ran' : ''}`}
+            data-macro={m.id}
+            style={{ ['--macro' as string]: m.color }}
+            title={steps.length ? steps.join('\n') : 'This macro does nothing yet'}
+            onClick={() => {
+              runMacro(m.id);
+              setRan(m.id);
+            }}
+          >
+            <Zap size={15} />
+            <span className="macro-name ellipsis">{m.name}</span>
+            <small>{steps.length === 1 ? '1 action' : `${steps.length} actions`}</small>
+          </button>
+        );
+      })}
+      <button className="macro-btn edit" onClick={() => setUI({ dialog: 'macros' })}>
+        <Pencil size={15} />
+        <span className="macro-name">Edit macros…</span>
+        <small>{doc.macros.length ? 'change, add, colour' : 'one button, several actions'}</small>
+      </button>
+    </div>
+  );
+}
+
 // ----------------------------------------------------------------- dock ----
 
 const TABS: { id: DockTab; label: string; icon: typeof Image }[] = [
@@ -619,6 +677,7 @@ const TABS: { id: DockTab; label: string; icon: typeof Image }[] = [
   { id: 'timers', label: 'Timers', icon: Clock },
   { id: 'messages', label: 'Messages', icon: MessageSquare },
   { id: 'props', label: 'Props', icon: Shapes },
+  { id: 'macros', label: 'Macros', icon: Zap },
 ];
 
 export function Dock() {
@@ -653,6 +712,7 @@ export function Dock() {
           {tab === 'timers' && <Timers />}
           {tab === 'messages' && <Messages />}
           {tab === 'props' && <Props />}
+          {tab === 'macros' && <Macros />}
         </>
       )}
     </section>

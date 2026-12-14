@@ -124,7 +124,7 @@ function createOperatorWindow() {
 }
 
 /**
- * Pages of the app itself may open a camera (video inputs) and go fullscreen;
+ * Pages of the app itself may open a camera (video inputs), listen to MIDI controllers and go fullscreen;
  * nothing else is granted, and no other page is granted anything.
  */
 function setUpPermissions() {
@@ -134,6 +134,10 @@ function setUpPermissions() {
     const url = details?.requestingUrl || contents?.getURL() || '';
     if (!isAppUrl(url)) return callback(false);
     if (permission === 'fullscreen') return callback(true);
+    // MIDI controllers (pads, pedals) for the operator. Electron reports any MIDI request as
+    // 'midiSysex', so the two cannot be told apart here; the app itself only ever asks to listen,
+    // without system-exclusive messages, and only its own pages reach this line.
+    if (permission === 'midi' || permission === 'midiSysex') return callback(true);
     if (permission !== 'media' || details?.mediaTypes?.includes('audio')) return callback(false);
     // macOS asks the person once, in its own dialog.
     if (process.platform === 'darwin') {

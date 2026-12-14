@@ -17,6 +17,9 @@ import { ScreensDialog } from './features/ScreensDialog';
 import { StageLayoutDialog } from './features/StageLayoutDialog';
 import { ImportFilesDialog } from './features/ImportFilesDialog';
 import { AudioEngine } from './features/AudioEngine';
+import { MacrosDialog, SlideActionsDialog } from './features/ActionsEditor';
+import { ControlDialog } from './features/ControlDialog';
+import { startMidi } from './store/midi';
 
 const CLEAR_KEYS: Record<string, ClearLayer> = {
   F1: 'all', F2: 'slide', F3: 'media', F4: 'props', F5: 'messages', F6: 'audio', F7: 'announcements', F8: 'video',
@@ -130,6 +133,7 @@ export function App() {
   useAutoAdvance('announcement');
   useEffect(() => startBroadcast(setOutputs), []);
   useEffect(() => startNetwork(), []);
+  useEffect(() => startMidi(), []);
 
   return (
     <div className={`app view-${view}`}>
@@ -149,6 +153,9 @@ export function App() {
       {dialog === 'screens' && <ScreensDialog />}
       {dialog === 'stage' && <StageLayoutDialog />}
       {dialog === 'shortcuts' && <ShortcutsDialog />}
+      {dialog === 'slideActions' && <SlideActionsDialog />}
+      {dialog === 'macros' && <MacrosDialog />}
+      {dialog === 'control' && <ControlDialog />}
     </div>
   );
 }

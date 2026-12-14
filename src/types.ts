@@ -64,6 +64,68 @@ export interface Slide {
   background: string | null;
   notes: string;
   enabled: boolean;
+  /** What else happens when this slide goes live: a background, a timer, a look… */
+  actions?: Action[];
+  /** Move on to the next slide by itself after this many seconds (overrides the presentation's own timing). */
+  advance?: number | null;
+}
+
+export type ActionLayer = 'all' | 'slide' | 'media' | 'video' | 'announcements' | 'props' | 'messages' | 'audio';
+export type TimerOp = 'start' | 'pause' | 'reset' | 'restart';
+
+/**
+ * One thing the show does. Slides fire their actions when they go live;
+ * macros are named lists of them; controllers (HTTP, MIDI) run macros.
+ */
+export type Action =
+  | { id: ID; type: 'media'; mediaId: ID }
+  | { id: ID; type: 'audio'; mediaId: ID }
+  | { id: ID; type: 'video'; inputId: ID }
+  | { id: ID; type: 'clear'; layer: ActionLayer }
+  | { id: ID; type: 'timer'; timerId: ID; op: TimerOp }
+  | { id: ID; type: 'prop'; propId: ID; op: 'show' | 'hide' }
+  | { id: ID; type: 'message'; messageId: ID; op: 'show' | 'hide'; values?: Record<string, string> }
+  | { id: ID; type: 'look'; lookId: ID }
+  /** screenId null = every stage screen */
+  | { id: ID; type: 'stageLayout'; layoutId: ID; screenId: ID | null }
+  | { id: ID; type: 'stageMessage'; text: string }
+  | { id: ID; type: 'macro'; macroId: ID };
+
+export type ActionType = Action['type'];
+
+/** A named list of actions run with one click, key or button. */
+export interface Macro {
+  id: ID;
+  name: string;
+  color: string;
+  actions: Action[];
+}
+
+/** What a MIDI message looks like once decoded. Channels are 1–16. */
+export interface MidiTrigger {
+  kind: 'note' | 'cc' | 'program';
+  /** null = any channel */
+  channel: number | null;
+  number: number;
+}
+
+/** Things a controller can ask for; also what the phone remote and the HTTP API send. */
+export type ControlCommand =
+  | { name: 'next' }
+  | { name: 'prev' }
+  | { name: 'clear'; layer: ActionLayer }
+  | { name: 'goto'; index: number }
+  | { name: 'open'; itemId: string }
+  | { name: 'stageMessage'; text: string }
+  /** `macro`, `look` and `timer` name their target by id or by name. */
+  | { name: 'macro'; macro: string }
+  | { name: 'look'; look: string }
+  | { name: 'timer'; timer: string; op: TimerOp };
+
+export interface MidiBinding {
+  id: ID;
+  trigger: MidiTrigger;
+  command: ControlCommand;
 }
 
 export interface Group {
@@ -343,10 +405,12 @@ export interface Settings {
   lookId: ID;
   network: NetworkSettings;
   copyright: { enabled: boolean; licenseNumber: string };
+  /** Controllers plugged into the operator's computer. */
+  midi: { enabled: boolean; bindings: MidiBinding[] };
 }
 
 export interface Doc {
-  version: 4;
+  version: 5;
   presentations: Record<ID, Presentation>;
   playlists: Playlist[];
   themes: Theme[];
@@ -357,6 +421,7 @@ export interface Doc {
   masks: Mask[];
   videoInputs: VideoInput[];
   stageLayouts: StageLayout[];
+  macros: Macro[];
   screens: Screen[];
   looks: Look[];
   settings: Settings;
@@ -429,4 +494,5 @@ export interface Deck {
   title: string;
   slides: { text: string; group: string; color: string; enabled: boolean }[];
   items: { id: ID; title: string; header: boolean; active: boolean }[];
+  macros: { id: ID; name: string; color: string }[];
 }

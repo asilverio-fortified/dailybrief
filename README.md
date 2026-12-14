@@ -46,6 +46,26 @@ content* brings it back.
   from a folder of graphics, one slide per picture
 - Cut or dissolve transitions for slides and media
 
+**Automation**
+- Slide actions: right-click a slide → *Actions and timing…* and it sets
+  things off each time it goes live — a background or foreground video, an
+  audio track, a camera, a timer, a prop or message, a look, a stage layout, a
+  note to the stage, a clear, or a macro. Drag media or audio from the bin onto
+  a slide to add it in one move. Slides that share a background do not restart
+  it, and a slide never clears itself
+- Per-slide timing: any slide can move on by itself after its own number of
+  seconds, in a presentation that is otherwise driven by hand (or timed
+  differently)
+- Macros: named buttons that do several things at once — *Sermon* changes the
+  background, restarts the sermon timer and gives the speaker their stage
+  layout. Run them from the dock's *Macros* tab, the phone remote, a slide, a
+  MIDI controller or a web request. Macros can run other macros
+- MIDI: Settings → Control. Switch it on, press a pad, key or foot pedal, and
+  choose what it does (next, previous, a clear, a macro). A held pedal fires
+  once. Needs the desktop app, or Chrome / Edge
+- Control address for a Stream Deck (through Bitfocus Companion's generic HTTP
+  module), a phone shortcut or a script — see *Control API* below
+
 **Screens and Looks**
 - Any number of screens: audience screens (the layered output) and stage
   displays. The demo starts with *Main*, *Stream* and *Stage*
@@ -83,7 +103,7 @@ content* brings it back.
   computer (WebRTC, picture only, local network only — no relay servers), and
   only while it is actually on a screen
 - Phone remote at `/remote`: next/previous, tap any slide, switch playlist
-  item, clear layers, send a stage message
+  item, run macros, clear layers, send a stage message
 - Off by default. Outputs are view-only; only the operator window can publish;
   the remote is a separate switch and needs the PIN shown in Settings (wrong
   PINs are rate-limited). Meant for a trusted local network — do not expose
@@ -166,6 +186,40 @@ from the operator window over WebRTC. Browsers only allow cameras on a secure
 page, so add inputs from the desktop app or with the operator open at
 `localhost`. Camera sound is not used — microphones belong at the sound desk.
 
+### Control API
+
+With network sharing and the remote both switched on, anything that can send
+a web request can drive the show. Settings → Control shows a ready-made
+example with this computer's address and PIN.
+
+```bash
+curl -X POST http://<this-computer>:4680/api/control \
+  -H "Authorization: Bearer <remote PIN>" \
+  -H "Content-Type: application/json" \
+  -d '{"command":"macro","macro":"Sermon"}'
+```
+
+| Body | Does |
+| --- | --- |
+| `{"command":"next"}` / `{"command":"prev"}` | Next / previous slide |
+| `{"command":"goto","index":0}` | A slide of the open presentation (first is 0) |
+| `{"command":"macro","macro":"Name"}` | Runs a macro (by name or id) |
+| `{"command":"clear","layer":"all"}` | Clears `all`, `slide`, `media`, `video`, `announcements`, `props`, `messages` or `audio` |
+| `{"command":"look","look":"Name"}` | Switches look |
+| `{"command":"timer","timer":"Name","op":"restart"}` | `start`, `pause`, `reset` or `restart` a timer |
+| `{"command":"stageMessage","text":"…"}` | Message to the stage display (empty clears it) |
+
+`200 {"ok":true}` means the operator screen did it; `404` means it did not
+recognise the command or found nothing by that name; `401` wrong or missing
+PIN; `403` the remote is switched off; `429` too many wrong PINs.
+`GET /api/status` (same PIN) returns what is live and the macros there are.
+
+It is the phone remote's switch and PIN, with the same lock-out. Requests must
+be JSON, and a web page on another site cannot use the API from a browser
+(requests carrying a foreign `Origin` are refused; no cross-origin headers are
+sent). The PIN travels unencrypted, as everything does on a local network —
+keep it to a network you trust.
+
 With `npm run serve` (no desktop app), open the operator screen at
 `http://localhost:4680/` on the serving machine; other devices use the
 addresses it prints.
@@ -173,16 +227,17 @@ addresses it prints.
 ## Tests
 
 ```bash
-npm test             # unit tests (parser, scripture, timers, document ops, looks, importers)
+npm test             # unit tests (parser, scripture, timers, document ops, looks, actions, MIDI, importers)
 npm run dev          # then, in another terminal:
 npm run e2e          # drives the operator UI and checks every output window
-npm run e2e:network  # network outputs, media relay, camera over the network, phone remote, server hardening
+npm run e2e:network  # network outputs, media relay, camera over the network, phone remote, control API, server hardening
 npm run e2e:desktop  # round trip through the Electron shell, incl. hosted network outputs
 ```
 
 The end-to-end scripts need Playwright (`npm i -D playwright`); on a headless
 machine run the desktop one under `xvfb-run`. They use Chromium's built-in
-test-pattern camera, so no real camera is needed.
+test-pattern camera and a stand-in MIDI controller, so neither a real camera
+nor a real pedal is needed.
 
 ## Roadmap
 
@@ -190,9 +245,9 @@ Next (parity):
 - NDI / SDI output with alpha (today the stream feed is a browser source)
 - Planning Center services; import of slide styling and media cues from
   ProPresenter documents
-- Per-slide timings, audio playlists with crossfades, in/out points on clips
+- Audio playlists with crossfades, in/out points on clips
 - Video inputs: NDI sources, per-input crop and colour, picture-in-picture
-- Macros, MIDI / OSC / HTTP control
+- OSC control, MIDI out (lighting and sound desk cues), a Companion module
 - Installers and auto-update
 
 Then (beyond):

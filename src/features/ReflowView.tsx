@@ -14,11 +14,12 @@ export function ReflowView() {
   const p = useApp((s) => (pid ? s.doc.presentations[pid] : undefined));
   const themes = useApp((s) => s.doc.themes);
   const { edit, setUI } = useApp.getState();
-  const [text, setText] = useState('');
-  const lastApplied = useRef('');
+  const canonical = useMemo(() => (p ? serializeSong(toParsedGroups(p)) : ''), [p]);
+  // The text is there from the first frame, not filled in a moment later.
+  const [text, setText] = useState(canonical);
+  const lastApplied = useRef(canonical);
 
   // Load text when switching presentation (or when it changes underneath us, e.g. undo).
-  const canonical = useMemo(() => (p ? serializeSong(toParsedGroups(p)) : ''), [p]);
   useEffect(() => {
     if (canonical !== lastApplied.current) {
       setText(canonical);

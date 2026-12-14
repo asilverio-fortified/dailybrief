@@ -88,7 +88,7 @@ describe('migrateDoc', () => {
     v1.settings.displays = { audience: 7, stage: null };
 
     const out = migrateDoc(v1) as Doc;
-    expect(out.version).toBe(4);
+    expect(out.version).toBe(5);
     expect(out.screens.map((s) => s.id)).toEqual(['main', 'stream', 'stage']);
     expect(out.screens[0].display).toBe(7);
     expect(out.looks.length).toBeGreaterThan(0);
@@ -112,7 +112,7 @@ describe('migrateDoc', () => {
     v2.looks[0].screens.main.maskId = 'gone';
 
     const out = migrateDoc(v2) as Doc;
-    expect(out.version).toBe(4);
+    expect(out.version).toBe(5);
     expect(out.masks).toEqual([]);
     expect(out.looks[0].screens.stream.layers.announcements).toBe(true);
     expect(out.looks[0].screens.stream.layers.media).toBe(false);
@@ -130,7 +130,7 @@ describe('migrateDoc', () => {
     v3.screens.find((s: any) => s.kind === 'stage').stageLayoutId = 'not-there';
 
     const out = migrateDoc(v3) as Doc;
-    expect(out.version).toBe(4);
+    expect(out.version).toBe(5);
     expect(out.videoInputs).toEqual([]);
     expect(out.settings.stage).toEqual({ timerId: 'timer-1' });
     const kinds = out.stageLayouts[0].elements.map((e) => e.kind);
@@ -144,6 +144,18 @@ describe('migrateDoc', () => {
     // The camera follows the choice already made for backgrounds: none on the keyed stream.
     expect(out.looks[0].screens.main.layers.video).toBe(true);
     expect(out.looks[0].screens.stream.layers.video).toBe(false);
+  });
+
+  it('upgrades a version 4 library: macros and controller bindings start empty', () => {
+    const v4 = JSON.parse(JSON.stringify(seedDoc())) as Record<string, any>;
+    v4.version = 4;
+    delete v4.macros;
+    delete v4.settings.midi;
+    const out = migrateDoc(v4) as Doc;
+    expect(out.version).toBe(5);
+    expect(out.macros).toEqual([]);
+    expect(out.settings.midi).toEqual({ enabled: false, bindings: [] });
+    expect(out.stageLayouts.length).toBe(3);
   });
 
   it('leaves a current library alone and rejects other data', () => {

@@ -293,6 +293,110 @@ const PNG = Buffer.from(
   check(!!(await until(async () => (await page.locator('.slide-cell.live').count()) === 0)), 'Clear All from the remote clears the output');
   check(!!(await until(async () => (await text(main)).trim() === '')), 'outputs go clear');
 
+  step('Control API (button boxes and scripts)');
+  {
+    const api = (body, headers = {}) =>
+      request(server.port, {
+        method: 'POST',
+        path: '/api/control',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pin}`, ...headers },
+        body: typeof body === 'string' ? body : JSON.stringify(body),
+      });
+    const parsed = (r) => {
+      try {
+        return JSON.parse(r.body);
+      } catch {
+        return null;
+      }
+    };
+    const propText = () => main.locator('.output [data-layer="props"]').innerText();
+
+    let r = await api({ command: 'next' });
+    check(r.status === 200 && parsed(r)?.ok === true, 'a request with the PIN is carried out', `${r.status} ${r.body}`);
+    check(!!(await until(async () => (await liveIndex()) === '0')), 'next starts the open presentation');
+    r = await api({ command: 'goto', index: 2 });
+    check(r.status === 200 && !!(await until(async () => (await liveIndex()) === '2')), 'goto takes a slide live');
+    r = await api({ command: 'macro', macro: 'walk-in' });
+    check(r.status === 200 && !!(await until(async () => (await propText()).trim().length > 0)), 'a macro runs by name, whatever the capitals', `${r.status} ${r.body}`);
+    check(!!(await until(() => page.locator('.media-cell.live', { hasText: 'Deep Ocean' }).count())), 'and does all it should');
+    r = await api({ command: 'macro', macro: 'No such macro' });
+    check(r.status === 404 && parsed(r)?.ok === false, 'an unknown macro is reported, not swallowed', `${r.status} ${r.body}`);
+    r = await api({ command: 'stageMessage', text: 'From the desk' });
+    check(r.status === 200 && !!(await until(() => stage.locator('.stage-message', { hasText: 'From the desk' }).count())), 'a stage message can be sent');
+    r = await api({ command: 'timer', timer: 'Sermon', op: 'restart' });
+    check(r.status === 200, 'a timer can be restarted by name', `${r.status} ${r.body}`);
+    r = await api({ command: 'look', look: 'Full Screen Everywhere' });
+    check(r.status === 200 && !!(await until(() => stream.locator('.media-generated').count())), 'a look can be switched by name');
+    await api({ command: 'look', look: 'Room + Stream Lower Thirds' });
+
+    const st = await request(server.port, { path: '/api/status', headers: { Authorization: `Bearer ${pin}` } });
+    const status = parsed(st);
+    check(
+      st.status === 200 && status?.slide?.index === 2 && status.live.media === 'Deep Ocean' && status.live.props.includes('Church Name') &&
+        status.macros.some((m) => m.name === 'Walk-in') && /It Is Well/.test(status.open.title),
+      'status reports what is live and the macros there are',
+      st.body.toString().slice(0, 300),
+    );
+    const anon = await request(server.port, { path: '/api/status' });
+    check(anon.status === 401 && !/Deep Ocean/.test(anon.body.toString()), 'status needs the PIN too', String(anon.status));
+
+    // What must not work.
+    const at = await liveIndex();
+    r = await api({ command: 'reboot' });
+    check(r.status === 404, 'unknown commands are refused', String(r.status));
+    r = await api('{not json');
+    check(r.status === 400, 'so is a body that is not JSON', String(r.status));
+    r = await api('x'.repeat(6000));
+    check(r.status === 413, 'and an oversized one', String(r.status));
+    // A body with no declared length (sent in pieces) is cut off at the same limit.
+    r = await new Promise((resolve, reject) => {
+      const req = http.request(
+        { host: '127.0.0.1', port: server.port, method: 'POST', path: '/api/control', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pin}`, 'Transfer-Encoding': 'chunked' } },
+        (res) => {
+          res.resume();
+          res.on('end', () => resolve({ status: res.statusCode }));
+        },
+      );
+      req.on('error', reject);
+      req.write('y'.repeat(3000));
+      req.write('y'.repeat(3000));
+      req.end();
+    }).catch((e) => ({ status: e.code }));
+    check(r.status === 413, 'however it is sent', String(r.status));
+    r = await api({ command: 'next' }, { 'Content-Type': 'text/plain' });
+    check(r.status === 415, 'only JSON is accepted (so a web form on another site cannot post here)', String(r.status));
+    r = await api({ command: 'next' }, { Origin: 'https://attacker.example' });
+    check(r.status === 403 && !r.headers['access-control-allow-origin'], 'a page on another site is refused, PIN or not', String(r.status));
+    const pre = await request(server.port, { method: 'OPTIONS', path: '/api/control', headers: { Origin: 'https://attacker.example', 'Access-Control-Request-Method': 'POST' } });
+    check(pre.status >= 400 && !pre.headers['access-control-allow-origin'], 'and browsers are never told cross-site use is allowed', String(pre.status));
+    r = await api({ command: 'next' }, { Authorization: 'Bearer 000000' });
+    check(r.status === 401, 'a wrong PIN is refused', String(r.status));
+    r = await request(server.port, { method: 'POST', path: '/api/control', headers: { 'Content-Type': 'application/json' }, body: '{"command":"next"}' });
+    check(r.status === 401, 'and so is no PIN', String(r.status));
+    r = await request(server.port, { path: '/api/control', headers: { Authorization: `Bearer ${pin}` } });
+    check(r.status === 405, 'commands cannot be sent as links (GET)', String(r.status));
+    await page.waitForTimeout(300);
+    check((await liveIndex()) === at, 'none of those moved the slides', `${at} → ${await liveIndex()}`);
+
+    // Macros on the phone remote.
+    check(!!(await until(() => remote.locator('.remote-macros button').count().then((n) => n === 4))), 'the remote lists the macros');
+    await remote.locator('.remote-macros button', { hasText: 'Sermon' }).tap();
+    check(!!(await until(() => page.locator('.media-cell.live', { hasText: 'Steel Blue' }).count())), 'a macro tapped on the remote runs on the operator');
+    await remote.waitForTimeout(300);
+    await remote.screenshot({ path: path.join(OUT, 'remote-macros.png') });
+
+    // The operator can see how to reach it.
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Control…' }).click();
+    const example = await page.getByLabel('Example request').innerText();
+    check(example.includes('/api/control') && example.includes(`Bearer ${pin}`) && example.includes(`:${server.port}`), 'the Control screen shows a ready-made request', example);
+    await page.locator('.modal').screenshot({ path: path.join(OUT, 'control-api.png') });
+    await page.keyboard.press('Escape');
+    r = await api({ command: 'clear', layer: 'all' });
+    check(r.status === 200 && !!(await until(async () => (await page.locator('.slide-cell.live').count()) === 0)), 'clear works over the API');
+    await page.getByLabel('Stage layout', { exact: true }).selectOption({ label: 'Standard' });
+  }
+
   step('Operator reload and switching the remote off');
   await page.waitForTimeout(700);
   await page.reload();
@@ -306,6 +410,8 @@ const PNG = Buffer.from(
   await page.locator('.toggle', { hasText: 'Allow the phone remote' }).locator('input').uncheck();
   await page.keyboard.press('Escape');
   check(!!(await until(() => remote.locator('.remote-note', { hasText: 'switched off' }).count())), 'switching the remote off locks remotes out at once');
+  const off = await request(server.port, { method: 'POST', path: '/api/control', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pin}` }, body: '{"command":"next"}' });
+  check(off.status === 403, 'and the control API with them', String(off.status));
 
   step('Server hardening');
   const info = await request(server.port, { path: '/api/info' });
@@ -363,6 +469,8 @@ const PNG = Buffer.from(
     setTimeout(() => resolve(reasons), 3000);
   }));
   check(Array.isArray(lock) && lock.includes('locked'), 'repeated wrong PINs are locked out', JSON.stringify(lock));
+  const locked = await request(server.port, { method: 'POST', path: '/api/control', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pin}` }, body: '{"command":"next"}' });
+  check(locked.status === 429, 'the lock-out covers the control API as well', String(locked.status));
 
   step('Console');
   // Refused connections are logged by the browser itself; they are the point of the checks above.

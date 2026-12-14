@@ -1,6 +1,6 @@
 // First-run content so the app is usable (and demo-able) immediately.
 // All lyrics here are public-domain hymns.
-import type { Doc, MediaItem, Playlist, Presentation, Slide, Theme } from '../types';
+import type { Doc, Macro, MediaItem, Playlist, Presentation, Slide, Theme } from '../types';
 import { STAGE_H, STAGE_W } from '../types';
 import { parseSong } from '../lib/songParser';
 import { groupsFromParsed, newPresentation, presentationFromSong } from '../lib/presentation';
@@ -353,18 +353,53 @@ What God began, He will complete
     }),
   );
 
+  const media = seedMedia();
+  const timers: Doc['timers'] = [
+    { id: uid(), name: 'Service Countdown', type: 'countdown', duration: 300, target: '10:00', allowOverrun: false },
+    { id: uid(), name: 'Sermon', type: 'countdown', duration: 35 * 60, target: '10:00', allowOverrun: true },
+    { id: uid(), name: 'Service Start', type: 'countdownTo', duration: 0, target: '10:00', allowOverrun: false },
+    { id: uid(), name: 'Stopwatch', type: 'elapsed', duration: 0, target: '10:00', allowOverrun: false },
+  ];
+  const logoId = uid();
+  const stageLayouts = defaultStageLayouts();
+  // A few macros to show what they are for: one click sets the room up for a part of the service.
+  const macros: Macro[] = [
+    {
+      id: 'macro-walk-in', name: 'Walk-in', color: '#06b6d4',
+      actions: [
+        { id: uid(), type: 'media', mediaId: 'bg-ocean' },
+        { id: uid(), type: 'prop', propId: logoId, op: 'show' },
+        { id: uid(), type: 'timer', timerId: timers[0].id, op: 'restart' },
+        { id: uid(), type: 'stageLayout', layoutId: stageLayouts[0].id, screenId: null },
+      ],
+    },
+    {
+      id: 'macro-worship', name: 'Worship', color: '#3b82f6',
+      actions: [
+        { id: uid(), type: 'media', mediaId: 'bg-midnight' },
+        { id: uid(), type: 'clear', layer: 'announcements' },
+        { id: uid(), type: 'clear', layer: 'props' },
+        { id: uid(), type: 'stageLayout', layoutId: stageLayouts[1].id, screenId: null },
+      ],
+    },
+    {
+      id: 'macro-sermon', name: 'Sermon', color: '#f59e0b',
+      actions: [
+        { id: uid(), type: 'media', mediaId: 'bg-steel' },
+        { id: uid(), type: 'timer', timerId: timers[1].id, op: 'restart' },
+        { id: uid(), type: 'stageLayout', layoutId: stageLayouts[2].id, screenId: null },
+      ],
+    },
+    { id: 'macro-blackout', name: 'Blackout', color: '#ef4444', actions: [{ id: uid(), type: 'clear', layer: 'all' }] },
+  ];
+
   return {
-    version: 4,
+    version: 5,
     presentations,
     playlists: [playlist],
     themes,
-    media: seedMedia(),
-    timers: [
-      { id: uid(), name: 'Service Countdown', type: 'countdown', duration: 300, target: '10:00', allowOverrun: false },
-      { id: uid(), name: 'Sermon', type: 'countdown', duration: 35 * 60, target: '10:00', allowOverrun: true },
-      { id: uid(), name: 'Service Start', type: 'countdownTo', duration: 0, target: '10:00', allowOverrun: false },
-      { id: uid(), name: 'Stopwatch', type: 'elapsed', duration: 0, target: '10:00', allowOverrun: false },
-    ],
+    media,
+    timers,
     messages: [
       {
         id: uid(), name: 'Nursery Call', template: 'Parent of child #{Number}, please come to the nursery',
@@ -380,7 +415,7 @@ What God began, He will complete
       },
     ],
     props: [
-      { id: uid(), name: 'Church Name', slide: logo },
+      { id: logoId, name: 'Church Name', slide: logo },
       { id: uid(), name: 'Live Bug', slide: live },
     ],
     masks: [
@@ -389,7 +424,8 @@ What God began, He will complete
       newMask('Oval', { shape: 'ellipse', feather: 20 }),
     ],
     videoInputs: [],
-    stageLayouts: defaultStageLayouts(),
+    stageLayouts,
+    macros,
     screens: defaultScreens(),
     looks: defaultLooks(themes),
     settings: {
@@ -400,6 +436,7 @@ What God began, He will complete
       lookId: 'look-default',
       network: { enabled: false, port: 4680, remote: false, pin: newPin() },
       copyright: { enabled: true, licenseNumber: '' },
+      midi: { enabled: false, bindings: [] },
     },
   };
 }

@@ -93,6 +93,12 @@ const PNG = Buffer.from(
   // A made-up camera (a moving test pattern) stands in for a real one.
   const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 960 }, deviceScaleFactor: 2, permissions: ['camera'] });
+  // A made-up MIDI controller too: window.__midi([status, data1, data2]) plays a message on it.
+  await ctx.addInitScript(() => {
+    const port = { name: 'Test Pedal', state: 'connected', onmidimessage: null };
+    window.__midi = (bytes) => port.onmidimessage && port.onmidimessage({ data: new Uint8Array(bytes) });
+    navigator.requestMIDIAccess = async () => ({ inputs: new Map([['pedal', port]]), onstatechange: null });
+  });
   const page = await ctx.newPage();
   const errors = [];
   const watch = (p, name) => {
@@ -283,7 +289,7 @@ const PNG = Buffer.from(
   step('Reflow');
   await page.getByRole('tab', { name: 'Reflow' }).click();
   const ta = page.getByLabel('Presentation text');
-  check(/\[Verse 1\]\nLine one\nLine two\n\nLine three/.test(await ta.inputValue()), 'reflow shows the presentation as text');
+  check(!!(await until(async () => /\[Verse 1\]\nLine one\nLine two\n\nLine three/.test(await ta.inputValue()))), 'reflow shows the presentation as text', await ta.inputValue());
   await ta.fill((await ta.inputValue()) + '\n[Bridge]\nA brand new bridge\n');
   check(!!(await until(async () => (await page.locator('.reflow-preview .strip-cell').count()) === 4)), 'typing a new section adds a slide');
   await page.getByRole('button', { name: 'Done' }).click();
@@ -700,6 +706,174 @@ const PNG = Buffer.from(
     await shot(stage, 'stage-speaker');
     await page.getByLabel('Stage layout', { exact: true }).selectOption({ label: 'Standard' });
     await page.keyboard.press('F1');
+    await dockTab('Media');
+  }
+
+  step('Slide actions and timing');
+  {
+    await openItem('Amazing Grace');
+    const kinds = () => stage.evaluate(() => [...document.querySelectorAll('[data-stage-kind]')].map((n) => n.dataset.stageKind).join(' '));
+    const background = () => audience.locator('.output [data-layer="media"] .media-generated').last().evaluate((n) => n.style.background).catch(() => '');
+    await cells().nth(1).click({ button: 'right' });
+    await page.getByText('Actions and timing…').click();
+    const d = page.getByRole('dialog', { name: 'Slide Actions' });
+    check(/I once was lost/.test(await d.locator('.slide-actions-for').innerText()), 'the slide menu opens its actions');
+    await d.getByLabel('Add action').selectOption('media');
+    await d.getByLabel('Media', { exact: true }).selectOption({ label: 'Steel Blue' });
+    await d.getByLabel('Add action').selectOption('timer');
+    await d.getByLabel('Timer', { exact: true }).selectOption({ label: 'Stopwatch' });
+    await d.getByLabel('Add action').selectOption('stageLayout');
+    await d.getByLabel('Stage layout', { exact: true }).selectOption({ label: 'Lyrics, large' });
+    await d.getByLabel('Add action').selectOption('stageMessage');
+    await d.getByLabel('Stage message').fill('Band in');
+    await d.getByLabel('Add action').selectOption('clear');
+    const layers = await d.getByLabel('Layer to clear').locator('option').allInnerTexts();
+    check(!layers.includes('Slide') && layers.includes('Everything but the slide'), 'a slide cannot be told to clear itself', layers.join(', '));
+    await d.locator('.action-row[data-action="clear"]').getByRole('button', { name: 'Remove action' }).click();
+    await d.locator('.action-row[data-action="stageMessage"]').getByRole('button', { name: 'Move up' }).click();
+    const order = await d.locator('.action-row').evaluateAll((rows) => rows.map((r) => r.dataset.action).join(' '));
+    check(order === 'media timer stageMessage stageLayout', 'actions can be added, removed and reordered', order);
+    await d.getByText('Go to the next slide by itself').click();
+    await d.locator('.slide-advance input').fill('2');
+    await page.waitForTimeout(200);
+    await shot(page, 'slide-actions');
+    await d.getByRole('button', { name: 'Done' }).click();
+    const badges = await cells().nth(1).locator('.cell-badge').allInnerTexts();
+    check(badges.join(' ') === '2s 4', 'the slide shows badges for its timing and its actions', badges.join(' '));
+
+    await page.keyboard.press('F1');
+    await cells().first().click();
+    await page.waitForTimeout(300);
+    check((await audience.locator('.media-generated').count()) === 0 && /title/.test(await kinds()), 'nothing happens until that slide goes live');
+    await cells().nth(1).click();
+    check(!!(await until(async () => /rgb\(30, 58, 95\)/.test(await background()))), 'going live sets off its background', await background());
+    check(!!(await until(async () => /^current next clock message/.test(await kinds()))), 'and switches the stage layout', await kinds());
+    check(!!(await until(() => stage.locator('.stage-message', { hasText: 'Band in' }).count())), 'and sends its stage message');
+    await dockTab('Timers');
+    check(!!(await until(() => page.getByRole('button', { name: 'Pause Stopwatch' }).count())), 'and starts its timer');
+    check((await page.locator('.auto-row').count()) === 1, 'the operator sees the slide is timed');
+    check(!!(await until(async () => (await liveIndex()) === '2', 5000)), 'after its 2 seconds it moves on by itself', await liveIndex());
+    await page.waitForTimeout(2600);
+    check((await liveIndex()) === '2' && (await page.locator('.auto-row').count()) === 0, 'and the next slide waits for the operator', await liveIndex());
+    await page.getByRole('button', { name: 'Pause Stopwatch' }).click();
+
+    // Media dragged from the bin onto a slide.
+    await dockTab('Media');
+    await page.locator('.media-cell', { hasText: 'Ember Glow' }).dragTo(cells().nth(3));
+    check(!!(await until(async () => (await cells().nth(3).locator('[data-badge="actions"]').innerText()) === '1')), 'media dragged onto a slide becomes an action on it');
+    await page.locator('.media-cell', { hasText: 'Golden Dawn' }).dragTo(cells().nth(3));
+    await page.waitForTimeout(200);
+    check((await cells().nth(3).locator('[data-badge="actions"]').innerText()) === '1', 'a second background replaces the first');
+    await cells().nth(3).click();
+    check(!!(await until(() => page.locator('.media-cell.live', { hasText: 'Golden Dawn' }).count())), 'and goes live with the slide');
+    await shot(page, 'slide-badges');
+  }
+
+  step('Macros');
+  {
+    const background = () => audience.locator('.output [data-layer="media"] .media-generated').last().evaluate((n) => n.style.background).catch(() => '');
+    const propText = () => audience.locator('.output [data-layer="props"]').innerText();
+    await dockTab('Macros');
+    check((await page.locator('.macro-btn[data-macro]').count()) === 4, 'the demo macros are in the dock');
+    await page.locator('.macro-btn', { hasText: 'Sermon' }).click();
+    check(!!(await until(async () => /rgb\(30, 58, 95\)/.test(await background()))), 'a macro changes the background', await background());
+    check(!!(await until(() => stage.locator('[data-stage-kind="output"]').count())), 'and the stage layout');
+    check((await liveIndex()) === '3', 'and leaves the live slide alone', await liveIndex());
+    await dockTab('Timers');
+    check(!!(await until(() => page.getByRole('button', { name: 'Pause Sermon' }).count())), 'and restarts its timer');
+    await page.getByRole('button', { name: 'Pause Sermon' }).click();
+    await dockTab('Macros');
+    await page.waitForTimeout(300);
+    await shot(page, 'macros-dock');
+    await page.locator('.macro-btn', { hasText: 'Blackout' }).click();
+    check(!!(await until(async () => (await page.locator('.slide-cell.live').count()) === 0 && (await audience.locator('.media-generated').count()) === 0)), 'Blackout clears every layer');
+
+    await page.locator('.macro-btn.edit').click();
+    const m = page.getByRole('dialog', { name: 'Macros' });
+    await m.getByRole('button', { name: 'New macro' }).click();
+    check((await m.locator('.side-row.active', { hasText: 'Macro 5' }).count()) === 1, 'a new macro can be made');
+    await m.getByLabel('Add action').selectOption('stageMessage');
+    await m.getByLabel('Stage message').fill('Wrap up');
+    await m.getByLabel('Add action').selectOption('macro');
+    const others = await m.getByLabel('Macro', { exact: true }).locator('option').allInnerTexts();
+    check(others.length === 4 && !others.includes('Macro 5'), 'a macro can run other macros, but not itself', others.join(', '));
+    await m.getByLabel('Macro', { exact: true }).selectOption({ label: 'Walk-in' });
+    await m.getByRole('button', { name: 'Run' }).click();
+    check(!!(await until(() => stage.locator('.stage-message', { hasText: 'Wrap up' }).count())), 'Run tries it out: its own action…');
+    check(!!(await until(async () => (await propText()).trim().length > 0)), '…and the macro it calls', await propText());
+    await m.locator('.swatch').nth(4).click();
+    await page.waitForTimeout(200);
+    await shot(page, 'macros-editor');
+    await page.keyboard.press('Escape');
+    check((await page.locator('.macro-btn[data-macro]').count()) === 5 && /Macro 5/.test(await page.locator('.macro-btn[data-macro]').last().innerText()), 'and it joins the dock');
+    await page.keyboard.press('F1');
+  }
+
+  step('MIDI controllers');
+  {
+    const propText = () => audience.locator('.output [data-layer="props"]').innerText();
+    const midi = (...bytes) => page.evaluate((b) => window.__midi(b), bytes);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Control…' }).click();
+    const c = page.getByRole('dialog', { name: 'Control' });
+    check((await c.getByRole('button', { name: 'Assign a button' }).count()) === 0, 'MIDI is off until it is switched on');
+    await c.getByText('Listen to MIDI controllers').click();
+    check(!!(await until(() => c.getByText('Listening to Test Pedal').count())), 'switching it on finds the controller');
+    await c.getByRole('button', { name: 'Assign a button' }).click();
+    await midi(0x80, 60, 0); // a note-off is not a press
+    await page.waitForTimeout(150);
+    check((await c.locator('.midi-wait').count()) === 1, 'it waits for a press');
+    await midi(0x90, 60, 100);
+    check(!!(await until(() => c.locator('.midi-table tbody tr', { hasText: 'Note C4 (60)' }).count())), 'the pad that was pressed is added');
+    await c.getByLabel(/^Command for Note C4/).selectOption({ label: 'Macro: Macro 5' });
+    await c.getByRole('button', { name: 'Assign a button' }).click();
+    await midi(0xb0, 64, 127);
+    check(!!(await until(() => c.locator('.midi-table tbody tr', { hasText: 'Control 64' }).count())), 'and so is a pedal');
+    await midi(0xb0, 64, 0);
+    await c.getByRole('button', { name: 'Assign a button' }).click();
+    await midi(0x90, 60, 100);
+    check(!!(await until(() => c.getByText('is already in the list').count())) && (await c.locator('.midi-table tbody tr').count()) === 2, 'the same pad is not added twice');
+    check((await propText()).trim() === '', 'presses made while assigning do not run anything');
+    await page.waitForTimeout(200);
+    await shot(page, 'control-midi');
+    await page.keyboard.press('Escape');
+
+    await openItem('It Is Well With My Soul');
+    await cells().first().click();
+    await midi(0xb0, 64, 127);
+    check(!!(await until(async () => (await liveIndex()) === '1')), 'the pedal moves to the next slide');
+    await midi(0xb0, 64, 127);
+    await page.waitForTimeout(250);
+    check((await liveIndex()) === '1', 'holding it down does not run on');
+    await midi(0xb0, 64, 0);
+    await midi(0xb0, 64, 127);
+    check(!!(await until(async () => (await liveIndex()) === '2')), 'the next press does');
+    await midi(0xb0, 64, 0);
+    await midi(0x91, 60, 100);
+    await page.waitForTimeout(250);
+    check((await propText()).trim() === '', 'a pad on another channel does nothing');
+    await midi(0x90, 60, 100);
+    check(!!(await until(async () => (await propText()).trim().length > 0)), 'the pad runs its macro');
+
+    // Deleting the macro leaves the pad pointing at nothing, and says so.
+    await dockTab('Macros');
+    await page.locator('.macro-btn.edit').click();
+    const m = page.getByRole('dialog', { name: 'Macros' });
+    await m.locator('.side-row', { hasText: 'Macro 5' }).click();
+    await m.getByRole('button', { name: 'Delete macro' }).click();
+    await m.getByRole('button', { name: 'Control', exact: true }).click();
+    check(!!(await until(() => c.locator('select.missing').count())), 'a pad whose macro was deleted is flagged');
+    await page.keyboard.press('F1');
+    await until(async () => (await propText()).trim() === '');
+    await midi(0x90, 60, 100);
+    await page.waitForTimeout(400);
+    check((await propText()).trim() === '', 'and does nothing', await propText());
+    await c.getByText('Listen to MIDI controllers').click();
+    await page.keyboard.press('Escape');
+    await midi(0xb0, 64, 127);
+    await page.waitForTimeout(250);
+    check((await page.locator('.slide-cell.live').count()) === 0, 'switched off, the controller is ignored');
+    await page.getByLabel('Stage layout', { exact: true }).selectOption({ label: 'Standard' });
     await dockTab('Media');
   }
 
