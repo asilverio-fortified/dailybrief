@@ -20,6 +20,7 @@ import { AudioEngine } from './features/AudioEngine';
 import { MacrosDialog, SlideActionsDialog } from './features/ActionsEditor';
 import { ControlDialog } from './features/ControlDialog';
 import { TrimDialog } from './features/TrimDialog';
+import { TransitionDialog } from './features/TransitionDialog';
 import { startMidi } from './store/midi';
 
 const CLEAR_KEYS: Record<string, ClearLayer> = {
@@ -158,6 +159,7 @@ export function App() {
       {dialog === 'macros' && <MacrosDialog />}
       {dialog === 'control' && <ControlDialog />}
       {dialog === 'trim' && <TrimDialog />}
+      {dialog === 'transition' && <TransitionDialog />}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultLooks, defaultScreens, migrateDoc, newPin, resolveScreens, screenLook, themedSlide } from '../looks';
+import { defaultLooks, migrateDoc, newPin, resolveScreens, screenLook, themedSlide } from '../looks';
 import { makeSlide, makeTextElement, primaryTextElement } from '../util';
 import { seedDoc } from '../../store/seed';
 import { getRoute } from '../../route';
@@ -10,7 +10,10 @@ describe('looks', () => {
 
   it('routes layers and themes per screen from the active look', () => {
     const screens = resolveScreens(doc);
-    expect(Object.keys(screens)).toEqual(['main', 'stream', 'stage']);
+    expect(Object.keys(screens)).toEqual(['main', 'stream', 'sides', 'stage']);
+    // A screen the look does not mention gets everything.
+    expect(screens.sides.layers.media).toBe(true);
+    expect(screens.sides.id).toBe('sides');
     expect(screens.main.layers).toEqual({ video: true, media: true, slide: true, announcements: true, props: true, messages: true });
     expect(screens.main.theme).toBeNull();
     expect(screens.stream.layers.media).toBe(false);
@@ -88,7 +91,7 @@ describe('migrateDoc', () => {
     v1.settings.displays = { audience: 7, stage: null };
 
     const out = migrateDoc(v1) as Doc;
-    expect(out.version).toBe(6);
+    expect(out.version).toBe(7);
     expect(out.screens.map((s) => s.id)).toEqual(['main', 'stream', 'stage']);
     expect(out.screens[0].display).toBe(7);
     expect(out.looks.length).toBeGreaterThan(0);
@@ -112,7 +115,7 @@ describe('migrateDoc', () => {
     v2.looks[0].screens.main.maskId = 'gone';
 
     const out = migrateDoc(v2) as Doc;
-    expect(out.version).toBe(6);
+    expect(out.version).toBe(7);
     expect(out.masks).toEqual([]);
     expect(out.looks[0].screens.stream.layers.announcements).toBe(true);
     expect(out.looks[0].screens.stream.layers.media).toBe(false);
@@ -130,7 +133,7 @@ describe('migrateDoc', () => {
     v3.screens.find((s: any) => s.kind === 'stage').stageLayoutId = 'not-there';
 
     const out = migrateDoc(v3) as Doc;
-    expect(out.version).toBe(6);
+    expect(out.version).toBe(7);
     expect(out.videoInputs).toEqual([]);
     expect(out.settings.stage).toEqual({ timerId: 'timer-1' });
     const kinds = out.stageLayouts[0].elements.map((e) => e.kind);
@@ -152,7 +155,7 @@ describe('migrateDoc', () => {
     delete v4.macros;
     delete v4.settings.midi;
     const out = migrateDoc(v4) as Doc;
-    expect(out.version).toBe(6);
+    expect(out.version).toBe(7);
     expect(out.macros).toEqual([]);
     expect(out.settings.midi).toEqual({ enabled: false, bindings: [] });
     expect(out.stageLayouts.length).toBe(3);
@@ -164,7 +167,7 @@ describe('migrateDoc', () => {
     delete v5.audioPlaylists;
     delete v5.settings.audio;
     const out = migrateDoc(v5) as Doc;
-    expect(out.version).toBe(6);
+    expect(out.version).toBe(7);
     expect(out.audioPlaylists).toEqual([]);
     expect(out.settings.audio).toEqual({ fade: 1.5 });
     expect(out.macros.length).toBe(4);
@@ -175,7 +178,8 @@ describe('migrateDoc', () => {
     const pin = doc.settings.network.pin;
     const out = migrateDoc(JSON.parse(JSON.stringify(doc)))!;
     expect(out.settings.network.pin).toBe(pin);
-    expect(out.screens).toEqual(defaultScreens());
+    expect(out.screens).toEqual(doc.screens);
+    expect(out.scenes).toEqual(doc.scenes);
     expect(migrateDoc(null)).toBeNull();
     expect(migrateDoc({ version: 99, presentations: {}, playlists: [], settings: {} })).toBeNull();
     expect(migrateDoc({ hello: 'world' })).toBeNull();

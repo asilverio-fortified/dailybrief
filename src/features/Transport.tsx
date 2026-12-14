@@ -2,10 +2,14 @@ import { Pause, Play, Repeat, RotateCcw, Scissors, SkipBack, SkipForward, Volume
 import { useApp } from '../store/store';
 import { useNow } from '../engine/Stage';
 import { clipLength, formatTime, isTrimmed, positionAt } from '../lib/playback';
+import { mediaAt, type MediaTarget } from '../lib/scenes';
 
-/** Play / pause / scrub / volume for the live video or the audio track. */
-export function Transport({ slot }: { slot: 'media' | 'audio' }) {
-  const cur = useApp((s) => s.live[slot]);
+/**
+ * Play / pause / scrub / volume for a live video or the audio track. `slot` is
+ * "media" for the video every screen shares, "screen:<id>" for a screen's own.
+ */
+export function Transport({ slot, where }: { slot: MediaTarget | 'audio'; where?: string }) {
+  const cur = useApp((s) => (slot === 'audio' ? s.live.audio : mediaAt(s.live, slot)));
   const playlist = useApp((s) => (slot === 'audio' ? s.live.audio?.playlist : undefined));
   const { transport, edit, audioStep, setUI } = useApp.getState();
   const timed = !!cur && (cur.item.kind === 'video' || cur.item.kind === 'audio');
@@ -18,11 +22,12 @@ export function Transport({ slot }: { slot: 'media' | 'audio' }) {
   const pos = positionAt(playback, duration, item.loop, playback.playing ? now : playback.at);
   const ended = !item.loop && !!duration && pos >= duration;
   const playing = playback.playing && !ended;
-  const label = slot === 'audio' ? 'Audio' : 'Video';
+  // A screen's own video is named for its screen, so two transports can be told apart.
+  const label = slot === 'audio' ? 'Audio' : where ? `${where} video` : 'Video';
   const patch = (p: Partial<typeof item>) => edit((d) => void Object.assign(d.media.find((m) => m.id === item.id) ?? {}, p), `media-${item.id}`);
 
   return (
-    <div className={`media-transport ${slot}`} aria-label={`${label} transport`}>
+    <div className={`media-transport ${slot === 'audio' ? 'audio' : 'media'}`} aria-label={`${label} transport`} data-target={slot}>
       <div className="transport-head">
         <span className="panel-sub">{label}</span>
         <span className="ellipsis">{item.name}</span>

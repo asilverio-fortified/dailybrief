@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { EyeOff, Plus, Repeat, Timer, X, Zap } from 'lucide-react';
+import { Blend, EyeOff, Plus, Repeat, Timer, X, Zap } from 'lucide-react';
 import type { ID, Presentation } from '../types';
 import { useApp } from '../store/store';
 import { ScaledStage } from '../engine/Stage';
@@ -7,6 +7,7 @@ import { SlideView } from '../engine/SlideView';
 import { activeArrangement, addSlide, applyTheme, flatten, layerOf, nudgeSlide, removeSlide, startGroupAt } from '../lib/presentation';
 import { cloneSlide, uid } from '../lib/util';
 import { describeAction, MEDIA_DRAG } from '../lib/actions';
+import { describeTransition } from '../lib/transitions';
 import { InlineEdit, useContextMenu } from './ui';
 
 const ADVANCE_SECONDS = [3, 5, 8, 10, 15, 20, 30, 45, 60, 90, 120];
@@ -214,6 +215,7 @@ export function ShowView() {
   const slideMenu = (slideId: ID, index: number, enabled: boolean) => [
     { label: 'Edit Slide', onClick: () => setUI({ view: 'edit', slideId, elementId: null, editTarget: { kind: 'slide' } }) },
     { label: 'Actions and timing…', onClick: () => setUI({ slideId, dialog: 'slideActions' }) },
+    { label: 'Transition…', onClick: () => setUI({ slideId, dialog: 'transition', transitionFor: { kind: 'slide', presentationId: p.id, slideId } }) },
     {
       label: 'New Slide After',
       onClick: () => {
@@ -259,6 +261,15 @@ export function ShowView() {
         </div>
         <div className="pres-tools">
           <PlaybackTools p={p} />
+          <button
+            className={`btn subtle pres-transition ${p.transition ? 'on' : ''}`}
+            aria-label="Presentation transition"
+            title={p.transition ? `This presentation's own transition: ${describeTransition(p.transition)}` : 'Slides arrive with the show\'s transition — click to give this presentation its own'}
+            onClick={() => setUI({ dialog: 'transition', transitionFor: { kind: 'presentation', presentationId: p.id } })}
+          >
+            <Blend size={14} />
+            <span>{p.transition ? describeTransition(p.transition) : 'Transition'}</span>
+          </button>
           <label className="mini-select">
             <span>Theme</span>
             <select
@@ -327,6 +338,11 @@ export function ShowView() {
                 <span className="cell-badge" data-badge="timing" title={`Goes to the next slide after ${f.slide.advance} s`}>
                   <Timer size={11} />
                   {f.slide.advance}s
+                </span>
+              )}
+              {f.slide.transition && (
+                <span className="cell-badge" data-badge="transition" title={`Arrives with its own transition: ${describeTransition(f.slide.transition)}`}>
+                  <Blend size={11} />
                 </span>
               )}
               {!!f.slide.actions?.length && (

@@ -5,6 +5,7 @@ import { useMediaUrl } from '../store/mediaStore';
 import { useMediaSync } from '../engine/mediaSync';
 import { clipEnd, clipLength, clipStart, hasEnded, msUntilEnd, pause } from '../lib/playback';
 import { fadeGain, overlapSeconds, stepPlaylist } from '../lib/audio';
+import { mediaAt, mediaSlots, type MediaSlot, type MediaTarget } from '../lib/scenes';
 
 /** How a voice's loudness moves: up from silence when it starts, or down to silence as it leaves. */
 interface Fade {
@@ -17,7 +18,7 @@ interface Fade {
  * from: output windows stay silent, so nothing echoes however many are open,
  * and browsers never block them for trying to play audio unprompted.
  */
-function Voice({ slot, media, fade }: { slot: 'media' | 'audio' | 'audio-tail'; media: LiveMedia; fade?: Fade }) {
+function Voice({ slot, media, fade, screen }: { slot: 'media' | 'screen-media' | 'audio' | 'audio-tail'; media: LiveMedia; fade?: Fade; screen?: string }) {
   const { item, playback } = media;
   const ref = useRef<HTMLAudioElement>(null);
   const url = useMediaUrl(item.id);
@@ -62,6 +63,7 @@ function Voice({ slot, media, fade }: { slot: 'media' | 'audio' | 'audio-tail'; 
       ref={ref}
       src={url}
       data-slot={slot}
+      data-screen={screen}
       data-media={item.id}
       // A trimmed loop is turned round by the sync, at the out point; an untrimmed one by the element, seamlessly.
       loop={item.loop && start === 0 && (end === undefined || end === item.duration)}
@@ -72,25 +74,30 @@ function Voice({ slot, media, fade }: { slot: 'media' | 'audio' | 'audio-tail'; 
   );
 }
 
-/** Ends a non-looping video when it runs out: clear its layer, or hold on the last frame. */
-function useEndOfVideo(media: LiveMedia | null) {
+/** Ends a non-looping video when it runs out: clear it from where it plays, or hold on the last frame. */
+function useEndOfVideo(target: MediaTarget, media: LiveMedia) {
   useEffect(() => {
-    if (!media) return;
     const { item, playback, key } = media;
     const ms = msUntilEnd(playback, clipLength(item), item.loop, Date.now());
     if (ms === null) return;
     const timer = setTimeout(() => {
       const s = useApp.getState();
-      if (s.live.media?.key !== key) return;
+      if (mediaAt(s.live, target)?.key !== key) return;
       if (item.endAction === 'hold') {
         useApp.setState((st) => {
-          const cur = st.live.media;
+          const cur = mediaAt(st.live, target);
           if (cur) cur.playback = pause(cur.playback, clipLength(item), false, Date.now());
         });
-      } else s.clear('media');
+      } else s.clearMediaAt(target);
     }, ms + 30);
     return () => clearTimeout(timer);
-  }, [media]);
+  }, [target, media]);
+}
+
+/** A live video: its sound, and what happens when it ends. One per place a video plays. */
+function VideoVoice({ slot }: { slot: MediaSlot }) {
+  useEndOfVideo(slot.target, slot.media);
+  return <Voice slot={slot.screenId ? 'screen-media' : 'media'} screen={slot.screenId ?? undefined} media={slot.media} />;
 }
 
 /**
@@ -153,14 +160,17 @@ function useAudioVoices(audio: LiveAudio | null): Tail[] {
 
 export function AudioEngine() {
   const media = useApp((s) => s.live.media);
+  const screenMedia = useApp((s) => s.live.screenMedia);
   const audio = useApp((s) => s.live.audio);
-  const video = media?.item.kind === 'video' ? media : null;
+  // Every video on the media layer: the one all screens share, and each screen's own.
+  const videos = mediaSlots({ media, screenMedia }).filter((v) => v.media.item.kind === 'video');
   const tails = useAudioVoices(audio);
-  useEndOfVideo(video);
   useEndOfAudio(audio);
   return (
     <div className="audio-engine" hidden>
-      {video && <Voice key={video.key} slot="media" media={video} />}
+      {videos.map((v) => (
+        <VideoVoice key={v.media.key} slot={v} />
+      ))}
       {tails.map((t) => (
         <Voice key={t.media.key} slot="audio-tail" media={t.media} fade={{ to: 0, seconds: t.seconds }} />
       ))}

@@ -161,6 +161,17 @@ export function RemoteApp() {
         </div>
       )}
 
+      {!!deck?.scenes?.length && (
+        <div className="remote-macros remote-scenes" aria-label="Scenes">
+          {deck.scenes.map((sc) => (
+            <button key={sc.id} style={{ borderColor: sc.color }} onClick={() => command({ name: 'scene', scene: sc.id })}>
+              <i style={{ background: sc.color }} />
+              {sc.name}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="remote-clears">
         <button className="all" onClick={() => command({ name: 'clear', layer: 'all' })}>Clear All</button>
         <button onClick={() => command({ name: 'clear', layer: 'slide' })}>Slide</button>

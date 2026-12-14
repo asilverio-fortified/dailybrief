@@ -244,6 +244,10 @@ async function startNetworkServer(opts) {
             slide: !!live.slide,
             announcements: !!live.announcement,
             media: live.media?.item?.name ?? null,
+            // Media sent to one screen only, by that screen's name.
+            screens: Object.fromEntries(
+              Object.entries(live.screenMedia ?? {}).map(([id, m]) => [live.screens?.[id]?.name ?? id, m?.item?.name ?? null]),
+            ),
             video: live.video?.input?.name ?? null,
             audio: live.audio?.item?.name ?? null,
             props: (live.props ?? []).map((p) => p.name),
@@ -252,6 +256,7 @@ async function startNetworkServer(opts) {
         : null,
       open: deck ? { title: deck.title, slides: deck.slides.length } : null,
       macros: (deck?.macros ?? []).map((m) => ({ id: m.id, name: m.name })),
+      scenes: (deck?.scenes ?? []).map((m) => ({ id: m.id, name: m.name })),
     });
   }
 

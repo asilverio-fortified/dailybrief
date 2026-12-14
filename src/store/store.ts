@@ -1,20 +1,29 @@
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
-import type { Action, AutoAdvance, Doc, ID, LiveSlide, LiveState, MessageDef, Presentation, TimerRuntime } from '../types';
+import type { Action, AutoAdvance, Doc, ID, LiveMedia, LiveSlide, LiveState, MediaItem, MessageDef, Presentation, TimerRuntime } from '../types';
 import { copyrightLine, flatten, layerOf, stepIndex, type SlideLayer } from '../lib/presentation';
 import { STOPPED, elapsedMs, fillMessage } from '../lib/timers';
 import { uid } from '../lib/util';
 import { clipLength, hasEnded, isForeground, isTimed, pause, play, playbackFrom, positionAt, seek } from '../lib/playback';
 import { overlapSeconds, playOrder, stepPlaylist } from '../lib/audio';
 import { migrateDoc, resolveScreens } from '../lib/looks';
+import { mediaAt, resolveScene, targetScreen, type MediaTarget } from '../lib/scenes';
 import { seedDoc } from './seed';
 
 const DOC_KEY = 'stagelight:doc';
 
 export type View = 'show' | 'edit' | 'reflow' | 'bible';
-export type DockTab = 'media' | 'video' | 'audio' | 'timers' | 'messages' | 'props' | 'macros';
-export type Dialog = null | 'import' | 'importFiles' | 'settings' | 'themes' | 'shortcuts' | 'screens' | 'stage' | 'slideActions' | 'macros' | 'control' | 'trim';
+export type DockTab = 'media' | 'scenes' | 'video' | 'audio' | 'timers' | 'messages' | 'props' | 'macros';
+export type Dialog = null | 'import' | 'importFiles' | 'settings' | 'themes' | 'shortcuts' | 'screens' | 'stage' | 'slideActions' | 'macros' | 'control' | 'trim' | 'transition';
+
+/** What the transition dialog is setting: the show's own, or one presentation's, slide's or media item's. */
+export type TransitionFor =
+  | { kind: 'slides' }
+  | { kind: 'media' }
+  | { kind: 'presentation'; presentationId: ID }
+  | { kind: 'slide'; presentationId: ID; slideId: ID }
+  | { kind: 'item'; mediaId: ID };
 
 /** What the slide editor is editing: a presentation slide or a prop. */
 export type EditTarget = { kind: 'slide' } | { kind: 'prop'; propId: ID };
@@ -33,6 +42,9 @@ export interface UIState {
   dialog: Dialog;
   /** The media item a dialog (trim) is about. */
   mediaId: ID | null;
+  /** The screen media from the bin is sent to; null = every screen. */
+  mediaTarget: ID | null;
+  transitionFor: TransitionFor;
   search: string;
 }
 
@@ -78,7 +90,15 @@ interface AppState {
   setDestination: (presentationId: ID, destination: 'slides' | 'announcements') => void;
   jumpToGroupHotkey: (key: string) => boolean;
   /** `keepSlide`: a foreground video normally takes the slide off; a slide that fires one stays as the cue. */
-  triggerMedia: (mediaId: ID, keepSlide?: boolean) => void;
+  /** `screenId`: send it to that screen alone; the other screens keep what they have. */
+  triggerMedia: (mediaId: ID, keepSlide?: boolean, screenId?: ID | null) => void;
+  /**
+   * Takes one item off the media layer: a screen's own (it then shows what
+   * every screen shows again), or the one every screen shares.
+   */
+  clearMediaAt: (target: MediaTarget) => void;
+  /** Takes a scene live: the whole media layer, every screen at once. */
+  triggerScene: (sceneId: ID) => void;
   /** Runs actions in order. From a slide, what is already live is left running and the slide itself is never cleared. */
   runActions: (actions: Action[], source?: 'slide' | 'macro', depth?: number) => void;
   runMacro: (macroId: ID) => void;
@@ -93,8 +113,8 @@ interface AppState {
   audioStep: (dir: 1 | -1, auto?: boolean) => void;
   /** Takes a video input (camera) live on the bottom layer. */
   triggerVideo: (inputId: ID) => void;
-  /** Transport for the live video ("media") or audio track. */
-  transport: (target: 'media' | 'audio', cmd: TransportCommand) => void;
+  /** Transport for a live video ("media" on every screen, or one screen's own) or the audio track. */
+  transport: (target: MediaTarget | 'audio', cmd: TransportCommand) => void;
   /** Records facts read from a media file (not an undoable edit). */
   setMediaInfo: (mediaId: ID, info: { duration: number }) => void;
   toggleProp: (propId: ID) => void;
@@ -112,6 +132,7 @@ function emptyLive(doc: Doc): LiveState {
     slide: null,
     announcement: null,
     media: null,
+    screenMedia: {},
     video: null,
     videoInputs: doc.videoInputs,
     audio: null,
@@ -157,6 +178,18 @@ function syncLive(live: LiveState, doc: Doc, before: Doc | null): void {
       if (cur && item && item !== cur.item) live[slot] = { ...cur, item: slot === 'audio' && live.audio?.playlist ? { ...item, loop: false } : item };
     }
   }
+  if (before && before.media !== doc.media) {
+    for (const [screenId, cur] of Object.entries(live.screenMedia)) {
+      const item = doc.media.find((m) => m.id === cur.item.id);
+      if (item && item !== cur.item) live.screenMedia[screenId] = { ...cur, item };
+    }
+  }
+  // A screen that is removed (or turned into a stage screen) takes its own media with it.
+  if (before && before.screens !== doc.screens) {
+    for (const screenId of Object.keys(live.screenMedia)) {
+      if (!doc.screens.some((sc) => sc.id === screenId && sc.kind === 'audience')) delete live.screenMedia[screenId];
+    }
+  }
   // A playlist that is renamed keeps its name on the transport; one that is deleted lets its track finish alone.
   if (before && before.audioPlaylists !== doc.audioPlaylists && live.audio?.playlist) {
     const ctx = live.audio.playlist;
@@ -196,6 +229,8 @@ export const useApp = create<AppState>()(
       dockOpen: true,
       dialog: null,
       mediaId: null,
+      mediaTarget: null,
+      transitionFor: { kind: 'slides' },
       search: '',
     },
     live: emptyLive(initialDoc),
@@ -297,6 +332,7 @@ export const useApp = create<AppState>()(
             : null,
           copyright,
           auto: armed(p, index, paused, Date.now()),
+          transition: entry.slide.transition ?? p.transition ?? null,
         };
         if (ui.presentationId === presentationId) s.ui.slideId = entry.slide.id;
         // Only re-anchor the playlist context when triggering from the open presentation.
@@ -442,13 +478,45 @@ export const useApp = create<AppState>()(
       return true;
     },
 
-    triggerMedia: (mediaId, keepSlide = false) => {
-      const item = get().doc.media.find((m) => m.id === mediaId && m.kind !== 'audio');
+    triggerMedia: (mediaId, keepSlide = false, screenId = null) => {
+      const { doc } = get();
+      const item = doc.media.find((m) => m.id === mediaId && m.kind !== 'audio');
       if (!item) return;
+      if (screenId) {
+        if (!doc.screens.some((sc) => sc.id === screenId && sc.kind === 'audience')) return;
+        // Only this screen changes; the slide stays for the others.
+        set((s) => void (s.live.screenMedia[screenId] = { key: uid(), item, playback: playbackFrom(Date.now()) }));
+        return;
+      }
       set((s) => {
         s.live.media = { key: uid(), item, playback: playbackFrom(Date.now()) };
         // A foreground video has the room to itself.
         if (isForeground(item) && !keepSlide) s.live.slide = null;
+      });
+    },
+
+    clearMediaAt: (target) =>
+      set((s) => {
+        const screenId = targetScreen(target);
+        if (screenId) delete s.live.screenMedia[screenId];
+        else s.live.media = null;
+      }),
+
+    triggerScene: (sceneId) => {
+      const { doc, live } = get();
+      const scene = doc.scenes.find((sc) => sc.id === sceneId);
+      if (!scene) return;
+      const r = resolveScene(scene, doc);
+      // One starting moment for every clip, so videos made to run side by side stay in step.
+      const now = Date.now();
+      // What a screen is already showing carries on rather than starting again.
+      const start = (item: MediaItem, cur: LiveMedia | null | undefined): LiveMedia =>
+        cur?.item.id === item.id ? cur : { key: uid(), item, playback: playbackFrom(now) };
+      set((s) => {
+        s.live.media = r.all ? start(r.all, live.media) : null;
+        const own: Record<ID, LiveMedia> = {};
+        for (const { screen, item } of r.screens) own[screen.id] = start(item, live.screenMedia[screen.id]);
+        s.live.screenMedia = own;
       });
     },
 
@@ -458,9 +526,14 @@ export const useApp = create<AppState>()(
         const s = get();
         const { doc, live } = s;
         switch (a.type) {
-          case 'media':
+          case 'media': {
+            const target = a.screenId ? live.screenMedia[a.screenId] : live.media;
             // Slides that share a background do not restart it on every click.
-            if (!(fromSlide && live.media?.item.id === a.mediaId)) s.triggerMedia(a.mediaId, fromSlide);
+            if (!(fromSlide && target?.item.id === a.mediaId)) s.triggerMedia(a.mediaId, fromSlide, a.screenId ?? null);
+            break;
+          }
+          case 'scene':
+            s.triggerScene(a.sceneId);
             break;
           case 'audio':
             if (!(fromSlide && live.audio?.item.id === a.mediaId)) s.triggerAudio(a.mediaId);
@@ -593,7 +666,7 @@ export const useApp = create<AppState>()(
 
     transport: (target, cmd) =>
       set((s) => {
-        const cur = s.live[target];
+        const cur = target === 'audio' ? s.live.audio : mediaAt(s.live, target);
         if (!cur || !isTimed(cur.item)) return;
         const now = Date.now();
         // Positions count within the clip (the trimmed part of the file).
@@ -616,6 +689,7 @@ export const useApp = create<AppState>()(
           const cur = s.live[slot];
           if (cur?.item.id === mediaId) cur.item.duration = info.duration;
         }
+        for (const cur of Object.values(s.live.screenMedia)) if (cur.item.id === mediaId) cur.item.duration = info.duration;
       }),
 
     toggleProp: (propId) => {
@@ -639,7 +713,10 @@ export const useApp = create<AppState>()(
       set((s) => {
         if (layer === 'slide' || layer === 'all') s.live.slide = null;
         if (layer === 'announcements' || layer === 'all') s.live.announcement = null;
-        if (layer === 'media' || layer === 'all') s.live.media = null;
+        if (layer === 'media' || layer === 'all') {
+          s.live.media = null;
+          s.live.screenMedia = {};
+        }
         if (layer === 'video' || layer === 'all') s.live.video = null;
         if (layer === 'audio' || layer === 'all') s.live.audio = null;
         if (layer === 'props' || layer === 'all') s.live.props = [];

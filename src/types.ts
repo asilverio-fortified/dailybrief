@@ -68,6 +68,8 @@ export interface Slide {
   actions?: Action[];
   /** Move on to the next slide by itself after this many seconds (overrides the presentation's own timing). */
   advance?: number | null;
+  /** How this slide arrives (overrides the presentation's transition and the show's). */
+  transition?: Transition | null;
 }
 
 export type ActionLayer = 'all' | 'slide' | 'media' | 'video' | 'announcements' | 'props' | 'messages' | 'audio';
@@ -78,7 +80,9 @@ export type TimerOp = 'start' | 'pause' | 'reset' | 'restart';
  * macros are named lists of them; controllers (HTTP, MIDI) run macros.
  */
 export type Action =
-  | { id: ID; type: 'media'; mediaId: ID }
+  /** screenId: send it to that screen only (absent or null = every screen) */
+  | { id: ID; type: 'media'; mediaId: ID; screenId?: ID | null }
+  | { id: ID; type: 'scene'; sceneId: ID }
   | { id: ID; type: 'audio'; mediaId: ID }
   | { id: ID; type: 'audioPlaylist'; playlistId: ID }
   | { id: ID; type: 'video'; inputId: ID }
@@ -120,6 +124,7 @@ export type ControlCommand =
   | { name: 'stageMessage'; text: string }
   /** `macro`, `look` and `timer` name their target by id or by name. */
   | { name: 'macro'; macro: string }
+  | { name: 'scene'; scene: string }
   | { name: 'look'; look: string }
   | { name: 'timer'; timer: string; op: TimerOp };
 
@@ -167,6 +172,8 @@ export interface Presentation {
   destination?: 'slides' | 'announcements';
   /** Move to the next slide by itself after this many seconds; `loop` starts over at the end. */
   advance?: AutoAdvance | null;
+  /** How this presentation's slides arrive (overrides the show's slide transition). */
+  transition?: Transition | null;
   ccli: CcliInfo;
   createdAt: number;
   updatedAt: number;
@@ -226,6 +233,23 @@ export interface MediaItem {
    */
   inPoint?: number;
   outPoint?: number;
+  /** How this item arrives (overrides the show's media transition). */
+  transition?: Transition | null;
+}
+
+/**
+ * What every screen is showing, as one button: a media item for all screens
+ * and, over that, different ones for particular screens. Taking a scene live
+ * replaces the whole media layer, and its videos start together.
+ */
+export interface Scene {
+  id: ID;
+  name: string;
+  color: string;
+  /** Media on every screen that has none of its own; null = nothing. */
+  all: ID | null;
+  /** Screen id → media id, for screens that show something different. */
+  screens: Record<ID, ID>;
 }
 
 /** An ordered list of audio tracks that plays through by itself. */
@@ -384,9 +408,22 @@ export interface Mask {
   invert: boolean;
 }
 
+export type TransitionType =
+  | 'cut' | 'dissolve' | 'dip' | 'additive' | 'burn' | 'blur' | 'zoom' | 'push' | 'slide'
+  | 'wipe' | 'split' | 'iris' | 'clock' | 'blinds' | 'flicker';
+
+export type TransitionDirection = 'left' | 'right' | 'up' | 'down' | 'in' | 'out';
+
+/** How content arrives on a layer and how what was there leaves. See lib/transitions.ts. */
 export interface Transition {
-  type: 'cut' | 'dissolve';
+  type: TransitionType;
   duration: number; // ms
+  /** Which way it travels, for the types that travel. */
+  direction?: TransitionDirection;
+  /** How the movement is paced (default: the type's own). */
+  easing?: 'linear' | 'smooth' | 'in' | 'out';
+  /** Wipes: width of the soft edge, 0 (hard) to 1. */
+  softness?: number;
 }
 
 /** A physical or virtual output. Audience screens are composited from layers; stage screens show the confidence monitor. */
@@ -447,7 +484,7 @@ export interface Settings {
 }
 
 export interface Doc {
-  version: 6;
+  version: 7;
   presentations: Record<ID, Presentation>;
   playlists: Playlist[];
   themes: Theme[];
@@ -460,6 +497,7 @@ export interface Doc {
   stageLayouts: StageLayout[];
   macros: Macro[];
   audioPlaylists: AudioPlaylist[];
+  scenes: Scene[];
   screens: Screen[];
   looks: Look[];
   settings: Settings;
@@ -481,6 +519,8 @@ export interface LiveSlide {
   copyright: string | null;
   /** Set while the operator will move on by itself: when (epoch ms), and the full wait. */
   auto: { at: number; ms: number } | null;
+  /** This slide's own transition, or its presentation's; null = the show's. */
+  transition?: Transition | null;
 }
 
 export interface LiveMessage {
@@ -496,6 +536,8 @@ export interface LiveState {
   /** The announcement layer: its own slide, independent of `slide`. */
   announcement: LiveSlide | null;
   media: LiveMedia | null;
+  /** Media sent to one screen only (screen id → media); it replaces `media` there. */
+  screenMedia: Record<ID, LiveMedia>;
   /** The live video input (camera) under everything else. */
   video: LiveVideo | null;
   /** Every input, so a stage layout can show one that is not live. */
@@ -516,6 +558,7 @@ export interface LiveState {
 
 /** One screen's resolved configuration, as sent to outputs. */
 export interface LiveScreen {
+  id: ID;
   name: string;
   kind: Screen['kind'];
   background: Screen['background'];
@@ -533,4 +576,5 @@ export interface Deck {
   slides: { text: string; group: string; color: string; enabled: boolean }[];
   items: { id: ID; title: string; header: boolean; active: boolean }[];
   macros: { id: ID; name: string; color: string }[];
+  scenes: { id: ID; name: string; color: string }[];
 }

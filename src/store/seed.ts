@@ -354,6 +354,7 @@ What God began, He will complete
   );
 
   const media = seedMedia();
+  const [main, stream, ...otherScreens] = defaultScreens();
   const timers: Doc['timers'] = [
     { id: uid(), name: 'Service Countdown', type: 'countdown', duration: 300, target: '10:00', allowOverrun: false },
     { id: uid(), name: 'Sermon', type: 'countdown', duration: 35 * 60, target: '10:00', allowOverrun: true },
@@ -394,7 +395,7 @@ What God began, He will complete
   ];
 
   return {
-    version: 6,
+    version: 7,
     presentations,
     playlists: [playlist],
     themes,
@@ -427,7 +428,13 @@ What God began, He will complete
     stageLayouts,
     macros,
     audioPlaylists: [],
-    screens: defaultScreens(),
+    // One button per part of the service: what every screen shows, and what the side screens show instead.
+    scenes: [
+      { id: 'scene-walk-in', name: 'Walk-in', color: '#06b6d4', all: 'bg-ocean', screens: { sides: 'bg-violet' } },
+      { id: 'scene-worship', name: 'Worship', color: '#3b82f6', all: 'bg-midnight', screens: { sides: 'bg-ember' } },
+      { id: 'scene-sermon', name: 'Sermon', color: '#f59e0b', all: 'bg-steel', screens: {} },
+    ],
+    screens: [main, stream, { id: 'sides', name: 'Sides', kind: 'audience', background: 'black', display: null }, ...otherScreens],
     looks: defaultLooks(themes),
     settings: {
       slideTransition: { type: 'dissolve', duration: 350 },

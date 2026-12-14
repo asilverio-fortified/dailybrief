@@ -141,7 +141,7 @@ const PNG = Buffer.from(
   step('Keyboard navigation');
   await page.keyboard.press('ArrowRight');
   check(!!(await until(async () => /I once was lost/.test(await audText()))), '→ advances');
-  check((await audience.locator('.copyright-line').count()) === 0 || !!(await until(async () => (await audience.locator('.fade-in .copyright-line').count()) === 0)), 'credit only on first slide');
+  check((await audience.locator('.copyright-line').count()) === 0 || !!(await until(async () => (await audience.locator('.layer-item:not([data-transit="leave"]) .copyright-line').count()) === 0)), 'credit only on first slide');
   await page.keyboard.press('Space');
   check(!!(await until(async () => /taught my heart/.test(await audText()))), 'Space advances');
   await page.keyboard.press('4');
@@ -155,7 +155,7 @@ const PNG = Buffer.from(
   await stream.setViewportSize({ width: 1280, height: 720 });
   const streamText = () => stream.locator('.output [data-layer="slide"]').innerText();
   const textTop = (p) => p.evaluate(() => {
-    const el = document.querySelector('.output .fade-in .slide-text, .output .layer-item:last-child .slide-text');
+    const el = document.querySelector('.output [data-layer="slide"] > .layer-item:last-child .slide-text');
     return el ? el.getBoundingClientRect().top / window.innerHeight : -1;
   });
   check(!!(await until(async () => /safe thus far/.test(await streamText()))), 'stream screen shows the live lyrics');
@@ -192,10 +192,10 @@ const PNG = Buffer.from(
   check(!!(await until(async () => /safe thus far/.test(await streamText()))), 'turning it back on restores it');
   await page.getByRole('tab', { name: 'Screens', exact: true }).click();
   await page.getByRole('button', { name: 'Audience screen' }).click();
-  check(!!(await until(() => page.locator('.output-btn', { hasText: 'Screen 3' }).count())), 'a new screen gets its own output button');
+  check(!!(await until(() => page.locator('.output-btn', { hasText: 'Screen 4' }).count())), 'a new screen gets its own output button');
   await shot(page, 'screens-and-looks');
-  await page.getByRole('button', { name: 'Delete Screen 3' }).click();
-  check((await page.locator('.output-btn', { hasText: 'Screen 3' }).count()) === 0, 'deleting the screen removes it');
+  await page.getByRole('button', { name: 'Delete Screen 4' }).click();
+  check((await page.locator('.output-btn', { hasText: 'Screen 4' }).count()) === 0, 'deleting the screen removes it');
   await page.keyboard.press('Escape');
   await page.locator('.output-btn', { hasText: 'Stream' }).click();
   check(!!(await until(() => stream.isClosed())), 'toolbar button closes the stream window');
@@ -1005,7 +1005,8 @@ const PNG = Buffer.from(
 
       // It was set to loop earlier: the loop now runs between the two points.
       await row.getByRole('button', { name: 'Play walk-in', exact: true }).click();
-      await until(async () => { const a = await voice(); return a && !a.paused; }, 8000);
+      // Playing, and past the moment the file loads (an element reports 0 until then).
+      await until(async () => { const a = await voice(); return a && !a.paused && a.t > 0.5; }, 8000);
       const seen = [];
       for (let i = 0; i < 16; i++) {
         const a = await voice();
@@ -1057,6 +1058,269 @@ const PNG = Buffer.from(
       console.log('  (no imported audio and video — skipping the trimming checks)');
     }
     await dockTab('Media');
+  }
+
+  step('Different media on different screens');
+  {
+    await page.keyboard.press('F1');
+    await openItem('Amazing Grace');
+    await dockTab('Media');
+    const [sides] = await Promise.all([ctx.waitForEvent('page'), page.locator('.output-btn', { hasText: 'Sides' }).click()]);
+    watch(sides, 'sides');
+    await sides.setViewportSize({ width: 1280, height: 720 });
+    // Each demo background has a colour of its own to know it by.
+    const MARKS = { ocean: 'rgb(6, 182, 212)', evergreen: 'rgb(16, 185, 129)', violet: 'rgb(168, 85, 247)', ember: 'rgb(249, 115, 22)', midnight: 'rgb(59, 130, 246)', steel: 'rgb(30, 58, 95)', dawn: 'rgb(251, 191, 36)' };
+    const showing = async (p, root = '.output') => {
+      const css = await p.evaluate((r) => {
+        const els = document.querySelectorAll(`${r} [data-layer="media"] > .layer-item:not([data-transit="leave"]) .media-generated`);
+        return els.length ? els[els.length - 1].style.background : '';
+      }, root);
+      return Object.keys(MARKS).find((k) => css.includes(MARKS[k])) ?? (css ? 'other' : null);
+    };
+    const shows = (p, what, root) => until(async () => (await showing(p, root)) === what, 5000);
+    const bin = (name) => page.locator('.dock .media-cell', { hasText: name });
+    const target = page.getByRole('radiogroup', { name: 'Send media to' });
+
+    check((await target.getByRole('radio').count()) === 4 && (await target.getByRole('radio', { name: 'Every screen' }).getAttribute('aria-checked')) === 'true', 'the media bin can send to every screen or to one', await target.innerText());
+    await bin('Deep Ocean').click();
+    check(!!(await shows(audience, 'ocean')) && !!(await shows(sides, 'ocean')), 'sent to every screen, a background reaches them all');
+
+    await target.getByRole('radio', { name: 'Sides' }).click();
+    await bin('Evergreen').click();
+    check(!!(await shows(sides, 'evergreen')), 'sent to one screen, that screen changes');
+    check((await showing(audience)) === 'ocean', 'and the others keep what they had', String(await showing(audience)));
+    check(/Sides/.test(await bin('Evergreen').locator('.media-where').innerText()) && /Every screen/.test(await bin('Deep Ocean').locator('.media-where').innerText()), 'the bin says what is playing where');
+    check((await target.locator('.own-dot').count()) === 1, 'and marks the screen that has its own media');
+
+    await page.getByRole('tab', { name: 'All', exact: true }).click();
+    const previews = page.locator('.preview-grid .screen-preview');
+    check((await previews.count()) === 3, 'the preview can show every audience screen side by side');
+    check((await showing(page, '.screen-preview[data-screen="sides"]')) === 'evergreen' && (await showing(page, '.screen-preview[data-screen="main"]')) === 'ocean', 'each preview shows what its screen shows');
+    check(/Evergreen/.test(await page.locator('.screen-preview[data-screen="sides"] .own-media').innerText()), 'a screen with its own media says so');
+    await page.waitForTimeout(400);
+    await shot(page, 'operator-screens-different-media');
+
+    await target.getByRole('radio', { name: 'Every screen' }).click();
+    await bin('Ember Glow').click();
+    check(!!(await shows(audience, 'ember')) && (await showing(sides)) === 'evergreen', 'changing every screen leaves a screen with its own media alone', `${await showing(audience)} / ${await showing(sides)}`);
+    await page.locator('.screen-preview[data-screen="sides"]').getByRole('button', { name: "Clear Sides's own media" }).click();
+    check(!!(await shows(sides, 'ember')), 'taking its own media off, a screen shows what every screen shows');
+
+    await bin('Violet Haze').dragTo(page.locator('.screen-preview[data-screen="main"]'));
+    check(!!(await shows(audience, 'violet')) && (await showing(sides)) === 'ember', 'media dragged onto a preview goes to that screen', `${await showing(audience)} / ${await showing(sides)}`);
+    await bin('Violet Haze').click({ button: 'right' });
+    await page.locator('.menu-item', { hasText: 'Send to Sides only' }).click();
+    check(!!(await shows(sides, 'violet')), 'or sent there from its menu');
+    await page.keyboard.press('F3');
+    check(!!(await until(async () => (await showing(audience)) === null && (await showing(sides)) === null)), 'F3 clears the media on every screen');
+
+    // Scenes: one button for every screen.
+    await dockTab('Scenes');
+    const grid = page.getByRole('grid', { name: 'Scenes' });
+    check((await grid.locator('.scene-head').count()) === 3 && (await grid.getByRole('row').count()) === 4, 'the scenes grid has a row per screen and a column per scene');
+    await grid.getByRole('button', { name: 'Take Walk-in live' }).click();
+    check(!!(await shows(audience, 'ocean')) && !!(await shows(sides, 'violet')), 'a scene gives each screen its own picture at once', `${await showing(audience)} / ${await showing(sides)}`);
+    check((await grid.locator('.scene-head.live', { hasText: 'Walk-in' }).count()) === 1, 'and is marked live');
+    await page.waitForTimeout(900);
+    await shot(page, 'operator-scenes');
+    await shot(sides, 'sides-own-media');
+    await grid.getByRole('button', { name: 'Take Worship live' }).click();
+    check(!!(await shows(audience, 'midnight')) && !!(await shows(sides, 'ember')), 'the next scene changes them all', `${await showing(audience)} / ${await showing(sides)}`);
+    await grid.getByRole('button', { name: 'Steel Blue: send to Every screen' }).click();
+    check(!!(await shows(audience, 'steel')) && (await showing(sides)) === 'ember', 'one cell can be sent to its screen by itself');
+
+    await grid.getByRole('button', { name: 'Save what is live' }).click();
+    check(!!(await until(() => grid.locator('.scene-head.live', { hasText: 'Scene 4' }).count())), 'what the screens are showing can be saved as a scene');
+    await grid.getByRole('button', { name: 'Choose media for Main in Scene 4' }).click();
+    const picker = page.getByRole('dialog');
+    await picker.locator('.media-cell', { hasText: 'Golden Dawn' }).click();
+    check((await grid.getByRole('button', { name: 'Golden Dawn: send to Main' }).count()) === 1, 'a scene can be edited cell by cell');
+    await grid.getByRole('button', { name: 'Take Scene 4 live' }).click();
+    check(!!(await shows(audience, 'dawn')) && (await showing(sides)) === 'ember', 'and the edited scene plays as edited', `${await showing(audience)} / ${await showing(sides)}`);
+    check(!!(await shows(stream2, null)), 'a screen whose look keeps media off still shows none');
+
+    // A scene as a macro action.
+    await dockTab('Macros');
+    await page.locator('.macro-btn.edit').click();
+    const m = page.getByRole('dialog');
+    await m.getByRole('button', { name: 'New macro' }).click();
+    await m.getByLabel('Add action').selectOption('scene');
+    await m.getByLabel('Scene', { exact: true }).selectOption({ label: 'Walk-in' });
+    await m.getByLabel('Add action').selectOption('media');
+    await m.getByLabel('Media', { exact: true }).selectOption({ label: 'Evergreen' });
+    await m.getByLabel('Which screen').selectOption({ label: 'on Main only' });
+    await m.getByRole('button', { name: 'Run' }).click();
+    check(!!(await shows(audience, 'evergreen')) && !!(await shows(sides, 'violet')), 'macros can take a scene and send media to one screen', `${await showing(audience)} / ${await showing(sides)}`);
+    await m.getByRole('button', { name: 'Delete macro' }).click();
+    await page.keyboard.press('Escape');
+
+    // Two videos at once, each with its own transport and its own end.
+    await dockTab('Media');
+    await page.keyboard.press('F1');
+    if ((await bin('clip').count()) && (await bin('bumper').count())) {
+      await cells().first().click();
+      await target.getByRole('radio', { name: 'Main' }).click();
+      await bin('clip').click();
+      await bin('bumper').click({ button: 'right' });
+      await page.locator('.menu-item', { hasText: 'Foreground' }).click();
+      await target.getByRole('radio', { name: 'Sides' }).click();
+      await bin('bumper').click();
+      const vid = (p) => p.evaluate(() => {
+        const v = document.querySelector('.output [data-layer="media"] video.media-fill');
+        return v ? { paused: v.paused, t: v.currentTime, long: v.duration > 2 } : null;
+      });
+      check(!!(await until(async () => (await vid(audience))?.long === false && (await vid(sides))?.long === true, 8000)), 'two screens play two different videos');
+      const bars = page.locator('.media-transport.media');
+      check(!!(await until(async () => (await bars.count()) === 2)) && (await page.getByLabel('Main video transport').count()) === 1 && (await page.getByLabel('Sides video transport').count()) === 1, 'each has its own transport, named for its screen');
+      const sidesText = () => sides.locator('.output [data-layer="slide"]').innerText();
+      check(!!(await until(async () => (await sidesText()).trim() === '')) && /Amazing grace/.test(await audText()), 'a foreground video on one screen covers the slide there and nowhere else', `${JSON.stringify(await sidesText())} / ${JSON.stringify(await audText())}`);
+      await page.getByRole('button', { name: 'Pause sides video' }).click();
+      check(!!(await until(async () => (await vid(sides))?.paused === true)) && (await vid(audience))?.paused === false, 'pausing one leaves the other playing');
+      const sound = await page.evaluate(() => [...document.querySelectorAll('.audio-engine audio[data-slot="screen-media"]')].map((a) => `${a.dataset.screen}:${a.muted ? 'silent' : 'sound'}`).sort().join(' '));
+      check(sound === 'main:silent sides:sound', 'sound follows each video\'s own setting, from the operator\'s computer', sound);
+      await page.getByRole('button', { name: 'Play sides video' }).click();
+      check(!!(await until(async () => (await sides.locator('video.media-fill').count()) === 0 && /Amazing grace/.test(await sides.locator('.output [data-layer="slide"]').innerText()), 9000)), 'when it ends, that screen goes back to what the others show');
+      check((await vid(audience))?.paused === false && (await bars.count()) === 1, 'and the other video carries on');
+    } else {
+      console.log('  (no imported videos — skipping the two-video checks)');
+    }
+    await page.keyboard.press('F1');
+    await target.getByRole('radio', { name: 'Every screen' }).click();
+    await page.getByRole('tab', { name: 'Main', exact: true }).click();
+    await page.locator('.output-btn', { hasText: 'Sides' }).click();
+  }
+
+  step('Transitions');
+  {
+    await page.keyboard.press('F1');
+    await openItem('Amazing Grace');
+    const d = page.getByRole('dialog');
+    const items = (p, layer) => p.evaluate((l) => [...document.querySelectorAll(`.output [data-layer="${l}"] > .layer-item`)].map((el) => ({
+      transit: el.dataset.transit, type: el.dataset.transition, mask: getComputedStyle(el).maskImage, anims: el.getAnimations().length,
+    })), layer);
+    const settled = (layer, n = 1) => until(async () => {
+      const it = await items(audience, layer);
+      return it.length === n && it.every((i) => i.transit === 'rest' && i.anims === 0) ? it : null;
+    }, 6000);
+    // The transitions only: animated backdrops run for ever and cannot be finished.
+    const finish = () => audience.evaluate(() => document.getAnimations().filter((a) => a.effect?.target?.classList.contains('layer-item')).forEach((a) => a.finish()));
+    /** Waits for something to start arriving on a layer, then skips to the end of its transition. */
+    const arrive = async (layer) => {
+      await until(async () => (await items(audience, layer)).some((i) => i.transit === 'enter'));
+      await finish();
+      return settled(layer);
+    };
+    const choose = async (type, ms) => {
+      await d.locator(`.transition-tile[data-type="${type}"]`).click();
+      if (type !== 'cut') await d.getByLabel('Transition time').fill(String(ms));
+    };
+
+    await page.getByRole('button', { name: 'Slide transition' }).click();
+    check((await d.locator('.transition-tile').count()) === 15, 'there are fifteen transitions to choose from');
+    await choose('push', 3000);
+    await d.getByRole('radio', { name: 'Up' }).click();
+    check(/Push up · 3 s/.test(await d.getByLabel('Chosen transition').innerText()), 'a transition has a time and a direction', await d.getByLabel('Chosen transition').innerText());
+    check(!!(await until(() => d.locator('.transition-preview [data-transition="push"][data-transit="enter"]').count(), 6000)), 'the chooser plays what was chosen');
+    await page.waitForTimeout(600);
+    await shot(page, 'transition-chooser');
+    await d.getByRole('button', { name: 'Done' }).click();
+    check(/Push up/.test(await page.getByRole('button', { name: 'Slide transition' }).innerText()), 'the operator sees the transition in use');
+
+    await cells().nth(0).click();
+    await arrive('slide');
+    await cells().nth(1).click();
+    const mid = await until(async () => {
+      const it = await items(audience, 'slide');
+      return it.length === 2 && it[0].transit === 'leave' && it[1].transit === 'enter' ? it : null;
+    });
+    check(!!mid && mid.every((i) => i.type === 'push' && i.anims === 1), 'on the output the old slide leaves as the new one arrives', JSON.stringify(mid));
+    const moves = await audience.evaluate(() => [...document.querySelectorAll('.output [data-layer="slide"] > .layer-item')].map((el) => el.getAnimations()[0]?.effect.getKeyframes().map((k) => k.transform).join(' → ')));
+    check(/-100%\)$/.test(moves[0] ?? '') && /^translate\(0%, 100%\)/.test(moves[1] ?? ''), 'both travel the way the transition points', JSON.stringify(moves));
+    await finish();
+    check(!!(await settled('slide')), 'and nothing of the transition is left on the slide afterwards', JSON.stringify(await items(audience, 'slide')));
+
+    // A wipe across full-frame media, stopped half way to see where its edge is.
+    await page.keyboard.press('F2');
+    await finish();
+    await page.getByRole('button', { name: 'Media transition' }).click();
+    await choose('wipe', 3000);
+    await d.getByRole('button', { name: 'Done' }).click();
+    await dockTab('Media');
+    const bin = (name) => page.locator('.dock .media-cell', { hasText: name });
+    await bin('Ember Glow').click();
+    await arrive('media');
+    const before = [await pixel(audience, 200, 200), await pixel(audience, 1100, 200)];
+    await bin('Solid Black').click();
+    const wipe = await until(async () => {
+      const it = await items(audience, 'media');
+      return it.length === 2 && it[1].transit === 'enter' ? it : null;
+    });
+    check(!!wipe && wipe[1].type === 'wipe' && /linear-gradient/.test(wipe[1].mask) && wipe[1].anims === 1, 'a wipe masks the picture that arrives', JSON.stringify(wipe));
+    check(!!wipe && wipe[0].anims === 0 && wipe[0].mask === 'none', 'full-frame media underneath is covered, not faded', JSON.stringify(wipe));
+    await audience.evaluate(() => document.getAnimations().filter((a) => a.effect?.target?.classList.contains('layer-item')).forEach((a) => {
+      a.pause();
+      a.currentTime = 1500;
+    }));
+    const half = [await pixel(audience, 200, 200), await pixel(audience, 1100, 200)];
+    check(!isBlack(before[0]) && isBlack(half[0]) && !isBlack(half[1]), 'half way through, the new picture has reached half way across', JSON.stringify({ before, half }));
+    await finish();
+    check(!!(await settled('media')), 'and the mask is gone when it is over');
+
+    // A slide, a presentation and a media item can each have their own.
+    await cells().nth(2).click({ button: 'right' });
+    await page.locator('.menu-item', { hasText: 'Transition…' }).click();
+    check(/Follows the show: Push up/.test(await d.innerText()), 'a slide follows the show until it is given its own');
+    await d.getByLabel('Give it its own transition').check();
+    await choose('iris', 2000);
+    await d.getByRole('button', { name: 'Done' }).click();
+    check((await cells().nth(2).locator('[data-badge="transition"]').count()) === 1, 'a slide with its own transition is marked');
+    await cells().nth(2).click();
+    const iris = await until(async () => (await items(audience, 'slide')).find((i) => i.transit === 'enter' && i.type === 'iris' && /radial-gradient/.test(i.mask)));
+    check(!!iris, 'and it arrives that way', JSON.stringify(await items(audience, 'slide')));
+    await finish();
+    await page.getByRole('button', { name: 'Presentation transition' }).click();
+    await d.getByLabel('Give it its own transition').check();
+    await choose('cut');
+    await d.getByRole('button', { name: 'Done' }).click();
+    await cells().nth(3).click();
+    const cut = await until(async () => {
+      const it = await items(audience, 'slide');
+      return it.length === 1 && it[0].type === 'cut' && it[0].transit === 'rest' ? it : null;
+    });
+    check(!!cut, 'a presentation can have its own: here a cut, though the show pushes', JSON.stringify(await items(audience, 'slide')));
+    await cells().nth(2).click();
+    check(!!(await until(async () => (await items(audience, 'slide')).find((i) => i.transit === 'enter' && i.type === 'iris'))), 'the slide\'s own still wins over its presentation\'s');
+    await finish();
+    await bin('Deep Ocean').click({ button: 'right' });
+    await page.locator('.menu-item', { hasText: 'Transition…' }).click();
+    await d.getByLabel('Give it its own transition').check();
+    await choose('blur', 2000);
+    await d.getByRole('button', { name: 'Done' }).click();
+    await bin('Deep Ocean').click();
+    check(!!(await until(async () => (await items(audience, 'media')).find((i) => i.transit === 'enter' && i.type === 'blur'))), 'a media item can have its own too');
+    await finish();
+
+    // Back to how the show began.
+    await bin('Deep Ocean').click({ button: 'right' });
+    await page.locator('.menu-item', { hasText: 'Transition…' }).click();
+    await d.getByLabel('Give it its own transition').uncheck();
+    await d.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Presentation transition' }).click();
+    await d.getByLabel('Give it its own transition').uncheck();
+    await d.getByRole('button', { name: 'Done' }).click();
+    await cells().nth(2).click({ button: 'right' });
+    await page.locator('.menu-item', { hasText: 'Transition…' }).click();
+    await d.getByLabel('Give it its own transition').uncheck();
+    await d.getByRole('button', { name: 'Done' }).click();
+    check((await cells().nth(2).locator('[data-badge="transition"]').count()) === 0, 'taking it off again, the slide follows the show');
+    await page.getByRole('button', { name: 'Slide transition' }).click();
+    await choose('dissolve', 350);
+    await d.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Media transition' }).click();
+    await choose('dissolve', 900);
+    await d.getByRole('button', { name: 'Done' }).click();
+    check(/Dissolve · 0.35 s/.test(await page.getByRole('button', { name: 'Slide transition' }).innerText()) && /Dissolve · 0.9 s/.test(await page.getByRole('button', { name: 'Media transition' }).innerText()), 'the show\'s own transitions are set from the preview panel');
+    await page.keyboard.press('F1');
   }
 
   step('Import from other programs');

@@ -11,11 +11,13 @@ import { Modal, Toggle } from './ui';
 /** The commands a controller button can be given, as select options. */
 function useCommandOptions(): { value: string; label: string; command: ControlCommand }[] {
   const macros = useApp((s) => s.doc.macros);
+  const scenes = useApp((s) => s.doc.scenes);
   const list: { label: string; command: ControlCommand }[] = [
     { label: 'Next slide', command: { name: 'next' } },
     { label: 'Previous slide', command: { name: 'prev' } },
     ...ACTION_LAYERS.map((layer) => ({ label: `Clear ${LAYER_LABELS[layer].toLowerCase()}`, command: { name: 'clear' as const, layer } })),
     ...macros.map((m) => ({ label: `Macro: ${m.name}`, command: { name: 'macro' as const, macro: m.id } })),
+    ...scenes.map((sc) => ({ label: `Scene: ${sc.name}`, command: { name: 'scene' as const, scene: sc.id } })),
   ];
   return list.map((o) => ({ ...o, value: JSON.stringify(o.command) }));
 }
@@ -98,7 +100,7 @@ function MidiSection() {
                         if (o) patch(b.id, { command: o.command });
                       }}
                     >
-                      {!known && <option value="">Choose… (its macro was deleted)</option>}
+                      {!known && <option value="">Choose… (what it ran was deleted)</option>}
                       {options.map((o) => (
                         <option key={o.value} value={o.value}>{o.label}</option>
                       ))}
@@ -168,12 +170,13 @@ function HttpSection() {
         <tbody>
           <tr><td><code>{'{"command":"next"}'}</code> · <code>{'{"command":"prev"}'}</code></td><td>Next / previous slide</td></tr>
           <tr><td><code>{'{"command":"macro","macro":"Name"}'}</code></td><td>Run a macro</td></tr>
+          <tr><td><code>{'{"command":"scene","scene":"Name"}'}</code></td><td>Take a scene live: media for every screen at once</td></tr>
           <tr><td><code>{'{"command":"clear","layer":"all"}'}</code></td><td>Clear: all, slide, media, video, announcements, props, messages, audio</td></tr>
           <tr><td><code>{'{"command":"goto","index":0}'}</code></td><td>A slide of the open presentation (first is 0)</td></tr>
           <tr><td><code>{'{"command":"look","look":"Name"}'}</code></td><td>Switch look</td></tr>
           <tr><td><code>{'{"command":"timer","timer":"Name","op":"restart"}'}</code></td><td>start, pause, reset or restart a timer</td></tr>
           <tr><td><code>{'{"command":"stageMessage","text":"…"}'}</code></td><td>Message to the stage display</td></tr>
-          <tr><td><code>GET {base}/api/status</code></td><td>What is live, and the macros there are</td></tr>
+          <tr><td><code>GET {base}/api/status</code></td><td>What is live, and the macros and scenes there are</td></tr>
         </tbody>
       </table>
     </>

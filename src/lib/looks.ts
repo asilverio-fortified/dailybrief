@@ -2,6 +2,7 @@ import type { Doc, ID, LayerId, LiveScreen, Look, Mask, Screen, ScreenLook, Slid
 import { STAGE_H } from '../types';
 import { clone, defaultTextStyle, primaryTextElement, uid } from './util';
 import { defaultStageLayouts } from './stage';
+import { normalizeTransition } from './transitions';
 
 export const LAYERS: { id: LayerId; label: string; short?: string }[] = [
   { id: 'video', label: 'Video input', short: 'Video' },
@@ -66,6 +67,7 @@ export function resolveScreens(doc: Pick<Doc, 'screens' | 'looks' | 'themes' | '
   for (const screen of doc.screens) {
     const sl = screenLook(look, screen.id);
     out[screen.id] = {
+      id: screen.id,
       name: screen.name,
       kind: screen.kind,
       background: screen.background,
@@ -127,7 +129,7 @@ export function themedSlide(slide: Slide, theme: Theme): Slide {
 export function migrateDoc(input: unknown): Doc | null {
   const d = input as Record<string, unknown> | null;
   if (!d || typeof d !== 'object' || !d.presentations || !Array.isArray(d.playlists) || !d.settings) return null;
-  if (typeof d.version !== 'number' || d.version < 1 || d.version > 6) return null;
+  if (typeof d.version !== 'number' || d.version < 1 || d.version > 7) return null;
   const doc = d as unknown as Doc & { settings: Doc['settings'] & { displays?: { audience: number | null; stage: number | null } } };
 
   if (!Array.isArray(doc.screens) || !doc.screens.length) {
@@ -175,7 +177,11 @@ export function migrateDoc(input: unknown): Doc | null {
   // Version 6 added audio playlists, fades and trimmed clips.
   if (!Array.isArray(doc.audioPlaylists)) doc.audioPlaylists = [];
   doc.settings.audio ??= { fade: 1.5 };
-  doc.version = 6;
+  // Version 7 added scenes (media per screen) and the transition library.
+  if (!Array.isArray(doc.scenes)) doc.scenes = [];
+  doc.settings.slideTransition = normalizeTransition(doc.settings.slideTransition, { type: 'dissolve', duration: 350 });
+  doc.settings.mediaTransition = normalizeTransition(doc.settings.mediaTransition, { type: 'dissolve', duration: 900 });
+  doc.version = 7;
   return doc;
 }
 

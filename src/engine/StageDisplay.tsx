@@ -6,6 +6,7 @@ import { formatClock, slideText } from '../lib/util';
 import { clipLength, formatTime, isForeground, positionAt } from '../lib/playback';
 import { defaultStageLayouts, stageKind } from '../lib/stage';
 import { OutputView } from './Output';
+import { mediaSlots } from '../lib/scenes';
 import { VideoInputView } from './VideoInput';
 import { ScaledStage, useFontsVersion, useNow } from './Stage';
 
@@ -146,7 +147,8 @@ function content(el: StageElement, { live, now, editing }: Ctx): ReactNode {
 
     case 'video': {
       // A video the room is watching: show the platform how long is left.
-      const video = live.media && isForeground(live.media.item) && clipLength(live.media.item) ? live.media : null;
+      // The one every screen shares, or failing that one sent to a single screen.
+      const video = mediaSlots(live).map((v) => v.media).find((m) => isForeground(m.item) && clipLength(m.item)) ?? null;
       if (!video && !editing) return null;
       const length = video ? clipLength(video.item)! : 0;
       const left = video ? length - positionAt(video.playback, length, video.item.loop, now) : 0;

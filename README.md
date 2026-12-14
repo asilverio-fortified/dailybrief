@@ -44,12 +44,28 @@ content* brings it back.
 - Auto-advance: any presentation can move on by itself every few seconds and
   loop at the end. *New → Announcement loop → Pictures…* builds a loop straight
   from a folder of graphics, one slide per picture
-- Cut or dissolve transitions for slides and media
+- Different media on different screens: the media bin's *Send to* chooses
+  every screen or one of them, so the room can have one background, the side
+  screens another and the lobby a third — each video with its own transport.
+  Drag media onto a screen's preview to send it there; the *All* preview shows
+  every audience screen side by side. A screen without media of its own shows
+  what every screen shows
+- Scenes (dock → *Scenes*): a grid with a row per screen and a column per
+  scene. A scene is one button for the whole room — each screen its own
+  picture, all starting together — and any single cell can be sent to its
+  screen by itself. Save what the screens are showing as a scene, run scenes
+  from macros, slides, the phone remote, MIDI or the control address
+- Fifteen transitions — cut, dissolve, fade through, additive, burn, blur,
+  zoom, push, slide over, wipe, split, iris, clock, blinds, flicker — each
+  with its own time, direction, pace and (for the wipes) soft edge, chosen
+  with a live preview. Slides and media each have the show's transition; a
+  presentation, a single slide or a media item can have its own (right-click →
+  *Transition…*)
 
 **Automation**
 - Slide actions: right-click a slide → *Actions and timing…* and it sets
-  things off each time it goes live — a background or foreground video, an
-  audio track or playlist, a camera, a timer, a prop or message, a look, a stage layout, a
+  things off each time it goes live — a background or foreground video (on
+  every screen or on one), a scene, an audio track or playlist, a camera, a timer, a prop or message, a look, a stage layout, a
   note to the stage, a clear, or a macro. Drag media or audio from the bin onto
   a slide to add it in one move. Slides that share a background do not restart
   it, and a slide never clears itself
@@ -215,6 +231,7 @@ curl -X POST http://<this-computer>:4680/api/control \
 | `{"command":"next"}` / `{"command":"prev"}` | Next / previous slide |
 | `{"command":"goto","index":0}` | A slide of the open presentation (first is 0) |
 | `{"command":"macro","macro":"Name"}` | Runs a macro (by name or id) |
+| `{"command":"scene","scene":"Name"}` | Takes a scene live: media for every screen at once |
 | `{"command":"clear","layer":"all"}` | Clears `all`, `slide`, `media`, `video`, `announcements`, `props`, `messages` or `audio` |
 | `{"command":"look","look":"Name"}` | Switches look |
 | `{"command":"timer","timer":"Name","op":"restart"}` | `start`, `pause`, `reset` or `restart` a timer |
@@ -223,7 +240,8 @@ curl -X POST http://<this-computer>:4680/api/control \
 `200 {"ok":true}` means the operator screen did it; `404` means it did not
 recognise the command or found nothing by that name; `401` wrong or missing
 PIN; `403` the remote is switched off; `429` too many wrong PINs.
-`GET /api/status` (same PIN) returns what is live and the macros there are.
+`GET /api/status` (same PIN) returns what is live — including media sent to a
+single screen — and the macros and scenes there are.
 
 It is the phone remote's switch and PIN, with the same lock-out. Requests must
 be JSON, and a web page on another site cannot use the API from a browser
@@ -238,7 +256,7 @@ addresses it prints.
 ## Tests
 
 ```bash
-npm test             # unit tests (parser, scripture, timers, playback, audio playlists, document ops, looks, actions, MIDI, importers)
+npm test             # unit tests (parser, scripture, timers, playback, audio playlists, transitions, scenes, document ops, looks, actions, MIDI, importers)
 npm run dev          # then, in another terminal:
 npm run e2e          # drives the operator UI and checks every output window
 npm run e2e:network  # network outputs, media relay, camera over the network, phone remote, control API, server hardening
@@ -263,9 +281,11 @@ Next (parity):
 - Installers and auto-update
 
 Then (beyond):
-- Clip-launcher style media deck with blend modes, effects and shader-generated
-  motion backgrounds, beat/tempo sync
-- Multi-screen canvases: edge blending, LED wall mapping, per-output crops
+- Several media layers per screen with blend modes and opacity, effects and
+  shader-generated motion backgrounds, beat/tempo sync
+- Multi-screen canvases: one video spread across screens, slices of a screen
+  with their own media, edge blending, LED wall mapping, per-output crops
+- Transitions driven by a picture (luma wipes) and by the beat
 
 ## File formats
 

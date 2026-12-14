@@ -1,13 +1,15 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronUp, Clock, Eraser, Image, Layers, LayoutDashboard, ListMusic, MessageSquare, Music, Play, Plus, Send, Shapes, Trash2, Video, X, Zap } from 'lucide-react';
+import { ChevronDown, ChevronUp, Clock, Eraser, Image, Layers, LayoutDashboard, LayoutGrid, ListMusic, MessageSquare, Music, Play, Plus, Send, Shapes, Trash2, Video, X, Zap } from 'lucide-react';
 import type { Action, ActionType, ID, Slide } from '../types';
 import { useApp } from '../store/store';
 import { ACTION_KINDS, ACTION_LAYERS, LAYER_LABELS, TIMER_OPS, actionMessageFields, cloneActions, describeAction, macroLoops, newAction, newMacro } from '../lib/actions';
 import { PALETTE, slideText, uid } from '../lib/util';
+import { describeTransition } from '../lib/transitions';
 import { InlineEdit, Modal, NumberField, Toggle } from './ui';
 
 const ICONS: Record<ActionType, typeof Image> = {
   media: Image,
+  scene: LayoutGrid,
   audio: Music,
   audioPlaylist: ListMusic,
   video: Video,
@@ -76,8 +78,18 @@ function ActionRow({ a, index, count, change, source, macroId }: {
       <span className="action-kind"><ActionIcon type={a.type} /> {kind.label}</span>
       <div className="action-fields">
         {a.type === 'media' && (
-          <Pick label="Media" value={a.mediaId} options={doc.media.filter((m) => m.kind !== 'audio')} onChange={(mediaId) => patch({ mediaId })} />
+          <>
+            <Pick label="Media" value={a.mediaId} options={doc.media.filter((m) => m.kind !== 'audio')} onChange={(mediaId) => patch({ mediaId })} />
+            <select aria-label="Which screen" value={a.screenId ?? ''} onChange={(e) => patch({ screenId: e.target.value || null })}>
+              <option value="">on every screen</option>
+              {doc.screens.filter((sc) => sc.kind === 'audience').map((sc) => (
+                <option key={sc.id} value={sc.id}>on {sc.name} only</option>
+              ))}
+              {a.screenId && !doc.screens.some((sc) => sc.id === a.screenId && sc.kind === 'audience') && <option value={a.screenId}>on a screen that is gone</option>}
+            </select>
+          </>
         )}
+        {a.type === 'scene' && <Pick label="Scene" value={a.sceneId} options={doc.scenes} onChange={(sceneId) => patch({ sceneId })} />}
         {a.type === 'audio' && (
           <Pick label="Audio" value={a.mediaId} options={doc.media.filter((m) => m.kind === 'audio')} onChange={(mediaId) => patch({ mediaId })} />
         )}
@@ -259,6 +271,13 @@ export function SlideActionsDialog() {
         )}
       </div>
       {!timed && presAdvance && <p className="hint">This presentation already advances every {presAdvance.seconds} s; set a time here to make this slide different.</p>}
+      <h3 className="form-title">Transition</h3>
+      <div className="row wrap">
+        <button className="btn" onClick={() => setUI({ dialog: 'transition', transitionFor: { kind: 'slide', presentationId: pid, slideId: slide.id } })}>
+          {slide.transition ? `${describeTransition(slide.transition)}…` : 'Give this slide its own transition…'}
+        </button>
+        {!slide.transition && <span className="hint">It arrives the way the rest of the presentation does.</span>}
+      </div>
     </Modal>
   );
 }

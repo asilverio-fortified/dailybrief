@@ -60,6 +60,7 @@ export function buildDeck(): Deck {
       return title ? [{ id: it.id, title, header: false, active: it.id === ui.playlistItemId }] : [];
     }),
     macros: doc.macros.map((m) => ({ id: m.id, name: m.name, color: m.color })),
+    scenes: doc.scenes.map((sc) => ({ id: sc.id, name: sc.name, color: sc.color })),
   };
 }
 
@@ -109,6 +110,11 @@ export function runRemoteCommand(input: unknown): boolean {
       const macro = findByIdOrName(s.doc.macros, cmd.macro);
       if (macro) s.runMacro(macro.id);
       return !!macro;
+    }
+    case 'scene': {
+      const scene = findByIdOrName(s.doc.scenes, cmd.scene);
+      if (scene) s.triggerScene(scene.id);
+      return !!scene;
     }
     case 'look': {
       const look = findByIdOrName(s.doc.looks, cmd.look);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Clock, Image, ListMusic, MessageSquare, Music, Pause, Pencil, Play, Plus, Repeat, RotateCcw, Scissors, Shapes, Shuffle, Square, Trash2, Upload, Video, X, Zap } from 'lucide-react';
+import { ChevronDown, ChevronUp, Clock, Image, LayoutGrid, ListMusic, MessageSquare, Music, Pause, Pencil, Play, Plus, Repeat, RotateCcw, Scissors, Shapes, Shuffle, Square, Trash2, Upload, Video, X, Zap } from 'lucide-react';
 import type { AudioPlaylist, MediaItem, MessageDef, TimerDef, VideoInput } from '../types';
 import { useApp, type DockTab } from '../store/store';
 import { deleteBlob, importMediaFile } from '../store/mediaStore';
@@ -12,15 +12,25 @@ import { makeSlide, makeTextElement, uid } from '../lib/util';
 import { clipLength, formatTime, isForeground, isTrimmed } from '../lib/playback';
 import { CROSSFADES, newAudioPlaylist, playlistTracks } from '../lib/audio';
 import { describeAction, MEDIA_DRAG } from '../lib/actions';
+import { audienceScreens, liveTargets, screenTarget } from '../lib/scenes';
+import { describeTransition } from '../lib/transitions';
 import { InlineEdit, useContextMenu } from './ui';
+import { ScenesDeck } from './ScenesDeck';
 
 // ---------------------------------------------------------------- media ----
 
 function MediaBin() {
   const all = useApp((s) => s.doc.media);
   const media = all.filter((m) => m.kind !== 'audio');
-  const liveMediaId = useApp((s) => s.live.media?.item.id ?? null);
-  const { edit, triggerMedia, clear, setUI } = useApp.getState();
+  const liveMedia = useApp((s) => s.live.media);
+  const screenMedia = useApp((s) => s.live.screenMedia);
+  const liveScreens = useApp((s) => s.live.screens);
+  const screens = audienceScreens(useApp((s) => s.doc.screens));
+  const wanted = useApp((s) => s.ui.mediaTarget);
+  // The screen clicks in the bin go to; null = every screen.
+  const target = screens.some((sc) => sc.id === wanted) ? wanted : null;
+  const live = { media: liveMedia, screenMedia };
+  const { edit, triggerMedia, clearMediaAt, setUI } = useApp.getState();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
@@ -57,6 +67,39 @@ function MediaBin() {
         if (e.dataTransfer.files.length) void importFiles(e.dataTransfer.files);
       }}
     >
+      {screens.length > 1 && (
+        <div className="media-target">
+          <span className="panel-sub">Send to</span>
+          <div className="seg" role="radiogroup" aria-label="Send media to">
+            <button role="radio" aria-checked={target === null} className={target === null ? 'on' : ''} onClick={() => setUI({ mediaTarget: null })}>
+              Every screen
+            </button>
+            {screens.map((sc) => (
+              <button
+                key={sc.id}
+                role="radio"
+                aria-checked={target === sc.id}
+                className={`${target === sc.id ? 'on' : ''} ${screenMedia[sc.id] ? 'has-own' : ''}`}
+                title={screenMedia[sc.id] ? `${sc.name} is showing its own media: ${screenMedia[sc.id].item.name}` : `Send media to ${sc.name} only`}
+                onClick={() => setUI({ mediaTarget: sc.id })}
+              >
+                {sc.name}
+                {screenMedia[sc.id] && <i className="own-dot" />}
+              </button>
+            ))}
+          </div>
+          {target && liveScreens[target] && !liveScreens[target].layers.media && (
+            <span className="muted">The look in use keeps media off {liveScreens[target].name}.</span>
+          )}
+          {target && screenMedia[target] && (
+            <button className="link-btn" onClick={() => clearMediaAt(screenTarget(target))}>
+              Back to what every screen shows
+            </button>
+          )}
+          <span className="grow" />
+          <span className="muted">Click sends media to {target ? `${liveScreens[target]?.name ?? 'that screen'} alone` : 'every screen'}</span>
+        </div>
+      )}
       <button className="media-cell import" onClick={() => fileRef.current?.click()} disabled={busy}>
         <Upload size={20} />
         <span>{busy ? 'Importing…' : 'Import media'}</span>
@@ -73,18 +116,31 @@ function MediaBin() {
           e.target.value = '';
         }}
       />
-      {media.map((m) => (
+      {media.map((m) => {
+        const where = liveTargets(live, m.id);
+        const here = (target ? screenMedia[target] : liveMedia)?.item.id === m.id;
+        // Say where it is playing as soon as the screens are not all showing the same thing.
+        const split = where.some((w) => w !== 'all') || (where.length > 0 && Object.keys(screenMedia).length > 0);
+        return (
         <button
           key={m.id}
-          className={`media-cell ${liveMediaId === m.id ? 'live' : ''}`}
+          className={`media-cell ${where.length ? 'live' : ''}`}
+          data-media={m.id}
           draggable
           onDragStart={(e) => {
             e.dataTransfer.setData(MEDIA_DRAG, m.id);
             e.dataTransfer.effectAllowed = 'copy';
           }}
-          onClick={() => (liveMediaId === m.id ? clear('media') : triggerMedia(m.id))}
+          onClick={() => (here ? clearMediaAt(target ? screenTarget(target) : 'media') : triggerMedia(m.id, false, target))}
           onContextMenu={(e) =>
             openMenu(e, [
+              ...(screens.length > 1
+                ? [
+                    { label: 'Send to every screen', onClick: () => triggerMedia(m.id) },
+                    ...screens.map((sc) => ({ label: `Send to ${sc.name} only`, onClick: () => triggerMedia(m.id, false, sc.id) })),
+                    { label: '', separator: true },
+                  ]
+                : []),
               { label: `Scale: ${m.fit === 'cover' ? 'Fill ✓' : 'Fill'}`, onClick: () => patch(m.id, { fit: 'cover' }) },
               { label: `Scale: ${m.fit === 'contain' ? 'Fit ✓' : 'Fit'}`, onClick: () => patch(m.id, { fit: 'contain' }) },
               ...(m.kind === 'video'
@@ -110,6 +166,10 @@ function MediaBin() {
               ...(m.kind === 'video'
                 ? [{ label: isTrimmed(m) ? 'Trim… (trimmed ✓)' : 'Trim…', onClick: () => setUI({ dialog: 'trim', mediaId: m.id }) }]
                 : []),
+              {
+                label: m.transition ? `Transition… (${describeTransition(m.transition)})` : 'Transition…',
+                onClick: () => setUI({ dialog: 'transition', transitionFor: { kind: 'item', mediaId: m.id } }),
+              },
               { label: '', separator: true },
               {
                 label: 'Delete',
@@ -130,8 +190,16 @@ function MediaBin() {
               {isForeground(m) ? 'FOREGROUND' : 'VIDEO'}{clipLength(m) ? ` ${formatTime(clipLength(m)!)}` : ''}{isTrimmed(m) ? ' ✂' : ''}
             </span>
           )}
+          {split && (
+            <span className="media-where">
+              {where.map((w) => (
+                <i key={w}>{w === 'all' ? 'Every screen' : (liveScreens[w]?.name ?? 'Screen')}</i>
+              ))}
+            </span>
+          )}
         </button>
-      ))}
+        );
+      })}
       {menuEl}
     </div>
   );
@@ -867,6 +935,7 @@ function Macros() {
 
 const TABS: { id: DockTab; label: string; icon: typeof Image }[] = [
   { id: 'media', label: 'Media', icon: Image },
+  { id: 'scenes', label: 'Scenes', icon: LayoutGrid },
   { id: 'video', label: 'Video', icon: Video },
   { id: 'audio', label: 'Audio', icon: Music },
   { id: 'timers', label: 'Timers', icon: Clock },
@@ -902,6 +971,7 @@ export function Dock() {
       {open && (
         <>
           {tab === 'media' && <MediaBin />}
+          {tab === 'scenes' && <ScenesDeck />}
           {tab === 'video' && <VideoBin />}
           {tab === 'audio' && <AudioBin />}
           {tab === 'timers' && <Timers />}

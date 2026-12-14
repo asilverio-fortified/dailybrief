@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, LayoutDashboard, Pause, Play, Send, SlidersHorizontal } from 'lucide-react';
-import type { LiveSlide } from '../types';
+import { ChevronLeft, ChevronRight, LayoutDashboard, Pause, Play, Send, SlidersHorizontal, X } from 'lucide-react';
+import type { LiveSlide, LiveState, Screen } from '../types';
 import type { SlideLayer } from '../lib/presentation';
 import { useApp } from '../store/store';
 import { FitStage } from '../engine/Stage';
 import { OutputView } from '../engine/Output';
 import { StageView } from '../engine/StageDisplay';
 import { slideText } from '../lib/util';
+import { MEDIA_DRAG } from '../lib/actions';
+import { mediaSlots, screenTarget } from '../lib/scenes';
+import { describeTransition } from '../lib/transitions';
 import { Transport } from './Transport';
 
 function ClearButton({ label, hotkey, active, onClick, all }: {
@@ -78,6 +81,53 @@ function AnnouncementStrip() {
   );
 }
 
+/**
+ * One audience screen as it looks right now. Media dragged from the bin and
+ * dropped here goes to this screen alone.
+ */
+function ScreenPreview({ screen, live, named }: { screen: Screen; live: LiveState; named: boolean }) {
+  const [over, setOver] = useState(false);
+  const own = live.screenMedia[screen.id];
+  const { triggerMedia, clearMediaAt } = useApp.getState();
+  return (
+    <div
+      className={`screen-preview ${over ? 'drop' : ''}`}
+      data-screen={screen.id}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes(MEDIA_DRAG)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        const mediaId = e.dataTransfer.getData(MEDIA_DRAG);
+        setOver(false);
+        if (!mediaId) return;
+        e.preventDefault();
+        triggerMedia(mediaId, false, screen.id);
+      }}
+    >
+      <FitStage className="preview-stage">
+        <OutputView key={screen.id} live={live} screen={live.screens[screen.id]} preview />
+      </FitStage>
+      {(named || own) && (
+        <div className="screen-preview-foot">
+          {named && <span className="screen-preview-name ellipsis">{screen.name}</span>}
+          {own && (
+            <span className="own-media" title={`${screen.name} is showing its own media instead of what every screen shows`}>
+              <span className="ellipsis">{named ? own.item.name : `Own media: ${own.item.name}`}</span>
+              <button className="icon-btn" aria-label={`Clear ${screen.name}'s own media`} title="Back to what every screen shows" onClick={() => clearMediaAt(screenTarget(screen.id))}>
+                <X size={12} />
+              </button>
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function PreviewPanel() {
   const live = useApp((s) => s.live);
   const settings = useApp((s) => s.doc.settings);
@@ -89,11 +139,14 @@ export function PreviewPanel() {
   const [previewId, setPreviewId] = useState<string | null>(null);
   const audience = screens.filter((sc) => sc.kind === 'audience');
   const shown = audience.find((sc) => sc.id === previewId) ?? audience[0];
+  // Every audience screen side by side, to see different media on different screens at once.
+  const everything = previewId === 'all' && audience.length > 1;
+  const anyMedia = !!live.media || Object.keys(live.screenMedia).length > 0;
   const [showStage, setShowStage] = useState(true);
   // The stage preview follows the first stage screen; its layout can be switched from here mid-service.
   const stageScreen = screens.find((sc) => sc.kind === 'stage');
   const stageLayout = stageLayouts.find((l) => l.id === stageScreen?.stageLayoutId) ?? stageLayouts[0];
-  const anything = !!(live.slide || live.announcement || live.media || live.video || live.props.length || live.message || live.audio);
+  const anything = !!(live.slide || live.announcement || anyMedia || live.video || live.props.length || live.message || live.audio);
   // Timed by the presentation, or by this slide's own timing.
   const slideTimed = useApp((s) => !!(live.slide && (s.doc.presentations[live.slide.presentationId]?.advance || typeof live.slide.slide.advance === 'number')));
 
@@ -103,19 +156,32 @@ export function PreviewPanel() {
         {audience.length > 1 ? (
           <div className="seg preview-tabs" role="tablist" aria-label="Preview screen">
             {audience.map((sc) => (
-              <button key={sc.id} role="tab" aria-selected={sc.id === shown.id} className={sc.id === shown.id ? 'on' : ''} onClick={() => setPreviewId(sc.id)}>
+              <button key={sc.id} role="tab" aria-selected={!everything && sc.id === shown.id} className={!everything && sc.id === shown.id ? 'on' : ''} onClick={() => setPreviewId(sc.id)}>
                 {sc.name}
               </button>
             ))}
+            <button role="tab" aria-selected={everything} className={everything ? 'on' : ''} title="Every audience screen side by side" onClick={() => setPreviewId('all')}>
+              All
+            </button>
           </div>
         ) : (
           <span>{shown?.name ?? 'Audience'}</span>
         )}
         {live.slide || live.announcement ? <span className="badge live">LIVE</span> : <span className="badge">CLEAR</span>}
       </div>
-      <FitStage className="preview-stage">
-        <OutputView key={shown?.id} live={live} screen={shown ? live.screens[shown.id] : undefined} preview />
-      </FitStage>
+      {everything ? (
+        <div className="preview-grid">
+          {audience.map((sc) => (
+            <ScreenPreview key={sc.id} screen={sc} live={live} named />
+          ))}
+        </div>
+      ) : shown ? (
+        <ScreenPreview key={shown.id} screen={shown} live={live} named={false} />
+      ) : (
+        <FitStage className="preview-stage">
+          <OutputView live={live} preview />
+        </FitStage>
+      )}
 
       <div className="look-row">
         <span className="panel-sub">Look</span>
@@ -136,7 +202,7 @@ export function PreviewPanel() {
       <div className="clear-row">
         <ClearButton all label="Clear All" hotkey="F1" active={anything} onClick={() => clear('all')} />
         <ClearButton label="Slide" hotkey="F2" active={!!live.slide} onClick={() => clear('slide')} />
-        <ClearButton label="Media" hotkey="F3" active={!!live.media} onClick={() => clear('media')} />
+        <ClearButton label="Media" hotkey="F3" active={anyMedia} onClick={() => clear('media')} />
         <ClearButton label="Props" hotkey="F4" active={live.props.length > 0} onClick={() => clear('props')} />
         <ClearButton label="Message" hotkey="F5" active={!!live.message} onClick={() => clear('messages')} />
         <ClearButton label="Audio" hotkey="F6" active={!!live.audio} onClick={() => clear('audio')} />
@@ -144,7 +210,9 @@ export function PreviewPanel() {
         <ClearButton label="Video" hotkey="F8" active={!!live.video} onClick={() => clear('video')} />
       </div>
 
-      <Transport slot="media" />
+      {mediaSlots(live).map((v) => (
+        <Transport key={v.target} slot={v.target} where={v.screenId ? (live.screens[v.screenId]?.name ?? 'Screen') : undefined} />
+      ))}
       <Transport slot="audio" />
       <AnnouncementStrip />
 
@@ -225,25 +293,25 @@ export function PreviewPanel() {
         )}
       </form>
 
-      <div className="transition-row">
-        <span className="panel-sub">Slide transition</span>
-        <select
-          value={settings.slideTransition.type}
-          onChange={(e) => edit((d) => void (d.settings.slideTransition.type = e.target.value as 'cut' | 'dissolve'))}
+      <div className="transition-row" role="group" aria-label="Transitions">
+        <button
+          className="btn subtle transition-btn"
+          aria-label="Slide transition"
+          title="How slides arrive — click to change"
+          onClick={() => setUI({ dialog: 'transition', transitionFor: { kind: 'slides' } })}
         >
-          <option value="cut">Cut</option>
-          <option value="dissolve">Dissolve</option>
-        </select>
-        {settings.slideTransition.type === 'dissolve' && (
-          <select
-            value={settings.slideTransition.duration}
-            onChange={(e) => edit((d) => void (d.settings.slideTransition.duration = Number(e.target.value)))}
-          >
-            {[150, 250, 350, 500, 750, 1000, 1500].map((ms) => (
-              <option key={ms} value={ms}>{ms / 1000}s</option>
-            ))}
-          </select>
-        )}
+          <small>Slide transition</small>
+          <span className="ellipsis">{describeTransition(settings.slideTransition)}</span>
+        </button>
+        <button
+          className="btn subtle transition-btn"
+          aria-label="Media transition"
+          title="How backgrounds and videos arrive — click to change"
+          onClick={() => setUI({ dialog: 'transition', transitionFor: { kind: 'media' } })}
+        >
+          <small>Media transition</small>
+          <span className="ellipsis">{describeTransition(settings.mediaTransition)}</span>
+        </button>
       </div>
     </aside>
   );

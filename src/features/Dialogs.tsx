@@ -4,6 +4,7 @@ import type { Presentation, Slide, Theme } from '../types';
 import { STAGE_H, STAGE_W } from '../types';
 import { importMediaFile } from '../store/mediaStore';
 import { resetToDemo, useApp } from '../store/store';
+import { describeTransition } from '../lib/transitions';
 import { parseSong } from '../lib/songParser';
 import { newPresentation, presentationFromSong } from '../lib/presentation';
 import { APP_NAME, clone, cloneSlide, downloadText, FONT_FAMILIES, fontLabel, makeSlide, uid } from '../lib/util';
@@ -347,26 +348,15 @@ export function SettingsDialog() {
         <button className="btn" onClick={() => setUI({ dialog: 'control' })}>Control…</button>
       </div>
 
-      <h3 className="form-title">Media transition</h3>
-      <div className="form-grid">
-        <label className="field">
-          <span>Background change</span>
-          <select
-            value={settings.mediaTransition.type}
-            onChange={(e) => edit((d) => void (d.settings.mediaTransition.type = e.target.value as 'cut' | 'dissolve'))}
-          >
-            <option value="cut">Cut</option>
-            <option value="dissolve">Dissolve</option>
-          </select>
-        </label>
-        <NumberField
-          label="Duration"
-          suffix="ms"
-          min={0}
-          step={50}
-          value={settings.mediaTransition.duration}
-          onChange={(v) => edit((d) => void (d.settings.mediaTransition.duration = Math.max(0, v)), 'mt')}
-        />
+      <h3 className="form-title">Transitions</h3>
+      <div className="row wrap">
+        <button className="btn" onClick={() => setUI({ dialog: 'transition', transitionFor: { kind: 'slides' } })}>
+          Slides: {describeTransition(settings.slideTransition)}…
+        </button>
+        <button className="btn" onClick={() => setUI({ dialog: 'transition', transitionFor: { kind: 'media' } })}>
+          Media: {describeTransition(settings.mediaTransition)}…
+        </button>
+        <p className="hint grow">A presentation, a slide or a media item can have its own — right-click it and choose Transition.</p>
       </div>
 
       <h3 className="form-title">Audio</h3>

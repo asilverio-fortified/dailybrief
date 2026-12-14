@@ -329,6 +329,22 @@ const PNG = Buffer.from(
     check(r.status === 200 && !!(await until(() => stream.locator('.media-generated').count())), 'a look can be switched by name');
     await api({ command: 'look', look: 'Room + Stream Lower Thirds' });
 
+    // Scenes: different media on different screens, over the network too.
+    const sides = await open(deviceCtx, '/sides', 'sides');
+    const backdrop = (p) => p.evaluate(() => {
+      const els = document.querySelectorAll('.output [data-layer="media"] > .layer-item:not([data-transit="leave"]) .media-generated');
+      return els.length ? els[els.length - 1].style.background : '';
+    });
+    r = await api({ command: 'scene', scene: 'worship' });
+    check(r.status === 200 && !!(await until(async () => (await backdrop(sides)).includes('rgb(249, 115, 22)'), 6000)), 'a scene runs by name, and a network output shows its own screen\'s media', `${r.status} ${await backdrop(sides)}`);
+    check(!!(await until(async () => (await backdrop(main)).includes('rgb(59, 130, 246)'))), 'while another screen shows something else', await backdrop(main));
+    let scenes = parsed(await request(server.port, { path: '/api/status', headers: { Authorization: `Bearer ${pin}` } }));
+    check(scenes?.live.media === 'Midnight Aurora' && scenes.live.screens.Sides === 'Ember Glow' && scenes.scenes.some((sc) => sc.name === 'Worship'), 'status says what each screen has, and lists the scenes', JSON.stringify(scenes?.live));
+    r = await api({ command: 'scene', scene: 'No such scene' });
+    check(r.status === 404, 'an unknown scene is reported', String(r.status));
+    await api({ command: 'scene', scene: 'Walk-in' });
+    await sides.close();
+
     const st = await request(server.port, { path: '/api/status', headers: { Authorization: `Bearer ${pin}` } });
     const status = parsed(st);
     check(
@@ -379,9 +395,11 @@ const PNG = Buffer.from(
     check((await liveIndex()) === at, 'none of those moved the slides', `${at} → ${await liveIndex()}`);
 
     // Macros on the phone remote.
-    check(!!(await until(() => remote.locator('.remote-macros button').count().then((n) => n === 4))), 'the remote lists the macros');
-    await remote.locator('.remote-macros button', { hasText: 'Sermon' }).tap();
+    check(!!(await until(() => remote.locator('.remote-macros:not(.remote-scenes) button').count().then((n) => n === 4))), 'the remote lists the macros');
+    await remote.locator('.remote-macros:not(.remote-scenes) button', { hasText: 'Sermon' }).tap();
     check(!!(await until(() => page.locator('.media-cell.live', { hasText: 'Steel Blue' }).count())), 'a macro tapped on the remote runs on the operator');
+    await remote.locator('.remote-scenes button', { hasText: 'Worship' }).tap();
+    check(!!(await until(() => page.locator('.media-cell.live', { hasText: 'Ember Glow' }).count())) && (await page.locator('.media-cell.live', { hasText: 'Midnight Aurora' }).count()) === 1, 'and so does a scene');
     await remote.waitForTimeout(300);
     await remote.screenshot({ path: path.join(OUT, 'remote-macros.png') });
 
