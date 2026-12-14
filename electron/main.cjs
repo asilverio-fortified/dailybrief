@@ -2,7 +2,7 @@
 // IndexedDB and cross-window messaging behave exactly as in a browser), and
 // places output windows fullscreen on the displays chosen in Screens & Looks,
 // and hosts the network server that feeds outputs on other devices.
-const { app, BrowserWindow, ipcMain, net, protocol, screen, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, net, protocol, screen, session, shell, systemPreferences } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { startNetworkServer } = require('../server/network.cjs');
@@ -123,7 +123,29 @@ function createOperatorWindow() {
   return win;
 }
 
+/**
+ * Pages of the app itself may open a camera (video inputs) and go fullscreen;
+ * nothing else is granted, and no other page is granted anything.
+ */
+function setUpPermissions() {
+  const ses = session.defaultSession;
+  ses.setPermissionCheckHandler((_contents, _permission, origin) => isAppUrl(origin || ""));
+  ses.setPermissionRequestHandler((contents, permission, callback, details) => {
+    const url = details?.requestingUrl || contents?.getURL() || '';
+    if (!isAppUrl(url)) return callback(false);
+    if (permission === 'fullscreen') return callback(true);
+    if (permission !== 'media' || details?.mediaTypes?.includes('audio')) return callback(false);
+    // macOS asks the person once, in its own dialog.
+    if (process.platform === 'darwin') {
+      systemPreferences.askForMediaAccess('camera').then(callback, () => callback(false));
+      return;
+    }
+    callback(true);
+  });
+}
+
 app.whenReady().then(() => {
+  setUpPermissions();
   protocol.handle('app', (request) => {
     const { pathname } = new URL(request.url);
     const file = path.normalize(path.join(DIST, decodeURIComponent(pathname)));

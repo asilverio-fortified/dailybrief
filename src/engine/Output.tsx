@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { LiveScreen, LiveState, Slide } from '../types';
+import type { LiveScreen, LiveState } from '../types';
 import { STAGE_H, STAGE_W } from '../types';
-import { hasLiveTokens, resolveTokens, timerSeconds, timerText } from '../lib/timers';
-import { formatClock, slideText } from '../lib/util';
-import { formatTime, isForeground, positionAt } from '../lib/playback';
+import { hasLiveTokens, resolveTokens } from '../lib/timers';
+import { isForeground } from '../lib/playback';
 import { ALL_LAYERS, themedSlide } from '../lib/looks';
 import { maskStyle } from '../lib/mask';
 import { useMediaUrl } from '../store/mediaStore';
+import { VideoInputView } from './VideoInput';
 import { MediaView, SlideView } from './SlideView';
 import { useNow } from './Stage';
 
@@ -93,8 +93,8 @@ export type ScreenFeed = Pick<LiveScreen, 'layers' | 'theme' | 'background'> & {
 const EVERYTHING: ScreenFeed = { layers: ALL_LAYERS, theme: null, background: 'black' };
 
 /**
- * The composited audience output: media → slide → announcements → props →
- * messages, with the screen's mask over all of them. `screen` is that screen's
+ * The composited audience output: video input → media → slide → announcements
+ * → props → messages, with the screen's mask over all of them. `screen` is that screen's
  * routing from the active look: which layers it receives, an optional theme
  * override for slide text, a mask, and its base (black, chroma green, or
  * transparent for keying over video).
@@ -113,6 +113,7 @@ export function OutputView({ live, screen = EVERYTHING, paused = false, preview 
   const tokens = { timerDefs: live.timerDefs, timers: live.timers };
   const { layers, theme } = screen;
 
+  const video = layers.video ? live.video : null;
   const media = layers.media ? live.media : null;
   const slide = layers.slide ? live.slide : null;
   // A foreground video has this screen to itself; the loop returns when it ends.
@@ -129,6 +130,11 @@ export function OutputView({ live, screen = EVERYTHING, paused = false, preview 
       style={{ width: STAGE_W, height: STAGE_H }}
     >
       <div className={`layers ${mask ? 'masked' : ''}`} style={maskStyle(mask, maskImage)}>
+      <div className="layer" data-layer="video">
+        <CrossFade k={video?.key ?? null} duration={mediaMs} mode="over">
+          {video && <VideoInputView input={video.input} status={preview} />}
+        </CrossFade>
+      </div>
       <div className="layer" data-layer="media">
         <CrossFade k={media?.key ?? null} duration={mediaMs} mode="over">
           {media && <MediaView item={media.item} playback={media.playback} paused={paused} />}
@@ -164,75 +170,6 @@ export function OutputView({ live, screen = EVERYTHING, paused = false, preview 
         </CrossFade>
       </div>
       </div>
-    </div>
-  );
-}
-
-function stageLines(slide: Slide | undefined, live: LiveState, now: number): string {
-  if (!slide) return '';
-  const text = slideText(slide);
-  return hasLiveTokens(text) ? resolveTokens(text, { timerDefs: live.timerDefs, timers: live.timers, now }) : text;
-}
-
-/** Confidence monitor for the platform: current + next lyrics, clock, timer, notes. */
-export function StageView({ live }: { live: LiveState }) {
-  const now = useNow(true, 250);
-  const cur = live.slide;
-  const timerDef = live.timerDefs.find((t) => t.id === live.stage.timerId) ?? null;
-  const seconds = timerDef ? timerSeconds(timerDef, live.timers[timerDef.id], now) : 0;
-  const timerClass = timerDef && timerDef.type !== 'elapsed'
-    ? seconds <= 0 ? 'over' : seconds <= 60 ? 'warn' : ''
-    : '';
-  const notes = cur?.slide.notes.trim();
-  // A video the room is watching: show the platform how long is left.
-  const video = live.media && isForeground(live.media.item) && live.media.item.duration ? live.media : null;
-  const videoLeft = video ? video.item.duration! - positionAt(video.playback, video.item.duration, video.item.loop, now) : 0;
-
-  return (
-    <div className="stage-view" style={{ width: STAGE_W, height: STAGE_H }}>
-      <div className="stage-top">
-        <div className="stage-title">
-          {cur ? (
-            <>
-              <span className="stage-chip" style={{ background: cur.groupColor }}>{cur.groupName}</span>
-              <span className="stage-song">{cur.presentationTitle}</span>
-              <span className="stage-count">{cur.index + 1} / {cur.total}</span>
-            </>
-          ) : (
-            <span className="stage-song stage-dim">No slide live</span>
-          )}
-        </div>
-        <div className="stage-meters">
-          {video && (
-            <div className={`stage-timer ${videoLeft <= 10 ? 'warn' : ''}`}>
-              <small>Video</small>
-              {formatTime(-videoLeft)}
-            </div>
-          )}
-          {timerDef && (
-            <div className={`stage-timer ${timerClass}`}>
-              <small>{timerDef.name}</small>
-              {timerText(timerDef, live.timers[timerDef.id], now)}
-            </div>
-          )}
-          {live.stage.showClock && <div className="stage-clock">{formatClock(new Date(now), true)}</div>}
-        </div>
-      </div>
-
-      <div className="stage-current">{stageLines(cur?.slide, live, now)}</div>
-
-      {live.stage.showNext && (
-        <div className="stage-next">
-          <div className="stage-next-label">
-            NEXT
-            {cur?.next && <span className="stage-chip" style={{ background: cur.next.groupColor }}>{cur.next.groupName}</span>}
-          </div>
-          <div className="stage-next-text">{cur?.next ? stageLines(cur.next.slide, live, now) : cur ? '— end —' : ''}</div>
-        </div>
-      )}
-
-      {live.stage.showNotes && notes && <div className="stage-notes">{notes}</div>}
-      {live.stageMessage.trim() && <div className="stage-message">{live.stageMessage}</div>}
     </div>
   );
 }

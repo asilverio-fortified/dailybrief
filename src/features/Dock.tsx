@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Clock, Image, MessageSquare, Music, Pause, Pencil, Play, Plus, Repeat, RotateCcw, Shapes, Square, Trash2, Upload } from 'lucide-react';
-import type { MediaItem, MessageDef, TimerDef } from '../types';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, ChevronUp, Clock, Image, MessageSquare, Music, Pause, Pencil, Play, Plus, Repeat, RotateCcw, Shapes, Square, Trash2, Upload, Video } from 'lucide-react';
+import type { MediaItem, MessageDef, TimerDef, VideoInput } from '../types';
 import { useApp, type DockTab } from '../store/store';
 import { deleteBlob, importMediaFile } from '../store/mediaStore';
+import { cameraError, cameraLabel, camerasAvailable, listCameras, type CameraDevice } from '../store/camera';
+import { VideoInputView } from '../engine/VideoInput';
 import { ScaledStage, useNow } from '../engine/Stage';
 import { MediaThumb, SlideView } from '../engine/SlideView';
 import { messageFields, timerSeconds, timerText } from '../lib/timers';
@@ -121,6 +123,133 @@ function MediaBin() {
         </button>
       ))}
       {menuEl}
+    </div>
+  );
+}
+
+// --------------------------------------------------------- video inputs ----
+
+function VideoBin() {
+  const inputs = useApp((s) => s.doc.videoInputs);
+  const liveId = useApp((s) => s.live.video?.input.id ?? null);
+  const { edit, triggerVideo, clear } = useApp.getState();
+  const [devices, setDevices] = useState<CameraDevice[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const available = camerasAvailable();
+
+  useEffect(() => {
+    if (!available) return;
+    let alive = true;
+    const refresh = () => void listCameras().then((list) => alive && setDevices(list), () => {});
+    refresh();
+    navigator.mediaDevices.addEventListener?.('devicechange', refresh);
+    return () => {
+      alive = false;
+      navigator.mediaDevices.removeEventListener?.('devicechange', refresh);
+    };
+  }, [available]);
+
+  const patch = (id: string, p: Partial<VideoInput>) =>
+    edit((d) => void Object.assign(d.videoInputs.find((v) => v.id === id)!, p));
+
+  const add = async () => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      // Asks for camera access the first time; names are hidden until then.
+      const list = await listCameras(true);
+      setDevices(list);
+      if (!list.length) {
+        setProblem('No camera or capture device was found on this computer.');
+        return;
+      }
+      const used = new Set(useApp.getState().doc.videoInputs.map((v) => v.deviceId));
+      const device = list.find((d) => !used.has(d.deviceId)) ?? list[0];
+      const label = cameraLabel(device.label);
+      edit((d) => void d.videoInputs.push({ id: uid(), name: label || `Camera ${d.videoInputs.length + 1}`, deviceId: device.deviceId, deviceLabel: label, fit: 'cover', mirror: false }));
+    } catch (err) {
+      setProblem(`${cameraError(err)}. Allow camera access for this app, then try again.`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="dock-body video-bin">
+      {inputs.map((v) => {
+        const live = liveId === v.id;
+        // The stored id can be out of date (see camera.ts); the device is then found by its name.
+        const device = devices.find((d) => d.deviceId === v.deviceId) ?? devices.find((d) => cameraLabel(d.label) === v.deviceLabel);
+        return (
+          <div key={v.id} className={`video-card ${live ? 'live' : ''}`} data-video-input={v.id}>
+            <button
+              className="video-thumb"
+              aria-label={live ? `Take ${v.name} off screen` : `Send ${v.name} to the screens`}
+              title={live ? 'On screen — click to clear' : 'Click to send to the screens'}
+              onClick={() => (live ? clear('video') : triggerVideo(v.id))}
+            >
+              <ScaledStage width={160}>
+                <VideoInputView input={v} status />
+              </ScaledStage>
+              {live && <span className="badge live">LIVE</span>}
+            </button>
+            <div className="video-card-side">
+            <div className="video-card-row">
+              <InlineEdit value={v.name} onCommit={(name) => patch(v.id, { name })} />
+              <span className="grow" />
+              <button
+                className="icon-btn"
+                aria-label={`Delete ${v.name}`}
+                title="Remove this input"
+                onClick={() => edit((d) => void (d.videoInputs = d.videoInputs.filter((x) => x.id !== v.id)))}
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
+            <select
+              aria-label={`${v.name} device`}
+              value={device?.deviceId ?? v.deviceId}
+              onChange={(e) => {
+                const picked = devices.find((d) => d.deviceId === e.target.value);
+                if (picked) patch(v.id, { deviceId: picked.deviceId, deviceLabel: cameraLabel(picked.label) });
+              }}
+            >
+              {!device && <option value={v.deviceId}>{v.deviceLabel || 'Camera'}{devices.length ? ' (not connected)' : ''}</option>}
+              {devices.map((d) => (
+                <option key={d.deviceId} value={d.deviceId}>{cameraLabel(d.label)}</option>
+              ))}
+            </select>
+            <div className="video-card-row">
+              <div className="seg" role="group" aria-label={`${v.name} scaling`}>
+                <button className={v.fit === 'cover' ? 'on' : ''} aria-pressed={v.fit === 'cover'} title="Fill the screen, cropping the edges" onClick={() => patch(v.id, { fit: 'cover' })}>Fill</button>
+                <button className={v.fit === 'contain' ? 'on' : ''} aria-pressed={v.fit === 'contain'} title="Show the whole picture" onClick={() => patch(v.id, { fit: 'contain' })}>Fit</button>
+              </div>
+              <span className="grow" />
+              <label className="toggle" title="Flip left to right">
+                <input type="checkbox" checked={v.mirror} onChange={(e) => patch(v.id, { mirror: e.target.checked })} />
+                <span>Mirror</span>
+              </label>
+            </div>
+            </div>
+          </div>
+        );
+      })}
+      <div className="video-add">
+        <button className="media-cell import" onClick={() => void add()} disabled={busy || !available}>
+          <Video size={20} />
+          <span>{busy ? 'Looking…' : 'Add camera'}</span>
+          <small>webcam or capture device</small>
+        </button>
+      </div>
+      {(problem || !available || !inputs.length) && (
+        <p className="hint video-hint" role={problem ? 'alert' : undefined}>
+          {problem ??
+            (!available
+              ? 'Cameras can only be opened from the desktop app, or with the operator open on this computer (localhost).'
+              : 'A camera, or an HDMI / SDI feed through a capture device, shown under the slides: lyrics over the band, IMAG, or a second room. It sits below media and slides, and Looks decide which screens get it.')}
+        </p>
+      )}
     </div>
   );
 }
@@ -485,6 +614,7 @@ function Props() {
 
 const TABS: { id: DockTab; label: string; icon: typeof Image }[] = [
   { id: 'media', label: 'Media', icon: Image },
+  { id: 'video', label: 'Video', icon: Video },
   { id: 'audio', label: 'Audio', icon: Music },
   { id: 'timers', label: 'Timers', icon: Clock },
   { id: 'messages', label: 'Messages', icon: MessageSquare },
@@ -518,6 +648,7 @@ export function Dock() {
       {open && (
         <>
           {tab === 'media' && <MediaBin />}
+          {tab === 'video' && <VideoBin />}
           {tab === 'audio' && <AudioBin />}
           {tab === 'timers' && <Timers />}
           {tab === 'messages' && <Messages />}

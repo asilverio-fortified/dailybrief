@@ -30,9 +30,12 @@ content* brings it back.
 - Groups (Verse, Chorus, Bridge…) with colours and one-key hotkeys (`1`–`9`,
   `C`, `B`…) that jump to the next occurrence of that group
 - Arrangements: reorder and repeat groups per song without duplicating slides
-- Layered output — media → slides → announcements → props → messages, plus
-  audio — each with its own clear button (`F1` clears all, `F2`–`F7` clear one
-  layer)
+- Layered output — video input → media → slides → announcements → props →
+  messages, plus audio — each with its own clear button (`F1` clears all,
+  `F2`–`F8` clear one layer)
+- Live video input: add a webcam or an HDMI / SDI capture device in the dock's
+  *Video* tab and click it to put the camera under the slides — lyrics over the
+  band, IMAG, or an overflow room. Fill or fit, mirror, and `F8` to clear
 - Announcement layer: set any presentation's *Layer* to Announcements and it
   plays above the slides on a layer of its own, so a loop keeps running (in the
   lobby, or before the service) while the service is driven as usual. Next and
@@ -45,16 +48,22 @@ content* brings it back.
 
 **Screens and Looks**
 - Any number of screens: audience screens (the layered output) and stage
-  displays (current + next lyrics, clock, timer, slide notes,
-  operator-to-stage message). The demo starts with *Main*, *Stream* and *Stage*
+  displays. The demo starts with *Main*, *Stream* and *Stage*
+- **Stage layouts**: each stage screen shows a layout you arrange yourself —
+  current and next words, notes, title, clock, timers, video countdown, the
+  operator's message, a live camera, a copy of any audience screen, or fixed
+  text. Drag and size elements in the editor (preview panel → Stage Display →
+  layout button), set colour, size and alignment; text shrinks to fit its box.
+  Three layouts are included (*Standard*, *Lyrics, large*, *Speaker*), and
+  the layout can be switched mid-service from the preview panel
 - A **Look** decides, per audience screen, which layers it receives and
   whether slide text is restyled with a theme — e.g. full-screen lyrics over
   the background in the room while the stream gets lower-third lyrics and no
   background. Switch looks live from the preview panel
 - A screen's base can be black, chroma green or truly transparent, so a
   browser source in streaming software keys lyrics straight over the camera
-- Each look also routes the announcement layer per screen and can give a
-  screen a mask
+- Each look also routes the video input and the announcement layer per
+  screen, and can give a screen a mask
 - Masks: hide part of a screen — rounded corners, an oval, soft edges, a crop,
   or a picture whose solid areas are hidden (the ProPresenter convention).
   What a mask hides shows the screen's background, so on a transparent feed it
@@ -70,6 +79,9 @@ content* brings it back.
   in Settings; add `?clean` to hide on-screen hints
 - Imported images and videos are relayed to those devices on demand; timers
   and the clock follow the operator's computer
+- A live video input is sent to those devices straight from the operator's
+  computer (WebRTC, picture only, local network only — no relay servers), and
+  only while it is actually on a screen
 - Phone remote at `/remote`: next/previous, tap any slide, switch playlist
   item, clear layers, send a stage message
 - Off by default. Outputs are view-only; only the operator window can publish;
@@ -128,6 +140,10 @@ Keyboard shortcuts are listed in the app (keyboard icon in the toolbar).
 | `src/lib/playback.ts` | Playback as `{playing, at, offset}` so every window works out the same position from the clock |
 | `src/features/AudioEngine.tsx` | The only place sound is made: hidden players in the operator window |
 | `src/lib/mask.ts` | Masks as CSS: shape masks become an SVG picture, picture masks use the file |
+| `src/store/camera.ts` | Cameras and capture devices: one shared stream per device in each window |
+| `src/store/videoLink.ts` | Sends a live video input to network outputs peer-to-peer; the server only passes the set-up messages |
+| `src/lib/stage.ts` | Stage layouts: element kinds, the built-in layouts, sample content for the editor |
+| `src/engine/StageDisplay.tsx` | Draws a stage layout; text is fitted to its box |
 | `src/lib/steadyTimer.ts` | Timers that keep their time when the operator window is in the background |
 | `src/lib/looks.ts` | Screens and looks: per-screen routing, theme overrides, document migration |
 | `src/route.ts` | What a window is: operator, an output (`?view=output&screen=…` or `/<screen>`), or the remote |
@@ -144,6 +160,12 @@ routing — and outputs are stateless renderers of that object. The same
 messages travel over a `BroadcastChannel` to windows on this machine and over
 a WebSocket to other devices.
 
+A camera is the one thing that is not in that object. Each window on the
+operator's computer opens the device itself; devices on the network receive it
+from the operator window over WebRTC. Browsers only allow cameras on a secure
+page, so add inputs from the desktop app or with the operator open at
+`localhost`. Camera sound is not used — microphones belong at the sound desk.
+
 With `npm run serve` (no desktop app), open the operator screen at
 `http://localhost:4680/` on the serving machine; other devices use the
 addresses it prints.
@@ -154,12 +176,13 @@ addresses it prints.
 npm test             # unit tests (parser, scripture, timers, document ops, looks, importers)
 npm run dev          # then, in another terminal:
 npm run e2e          # drives the operator UI and checks every output window
-npm run e2e:network  # network outputs, media relay, phone remote, server hardening
+npm run e2e:network  # network outputs, media relay, camera over the network, phone remote, server hardening
 npm run e2e:desktop  # round trip through the Electron shell, incl. hosted network outputs
 ```
 
 The end-to-end scripts need Playwright (`npm i -D playwright`); on a headless
-machine run the desktop one under `xvfb-run`.
+machine run the desktop one under `xvfb-run`. They use Chromium's built-in
+test-pattern camera, so no real camera is needed.
 
 ## Roadmap
 
@@ -167,9 +190,9 @@ Next (parity):
 - NDI / SDI output with alpha (today the stream feed is a browser source)
 - Planning Center services; import of slide styling and media cues from
   ProPresenter documents
-- Live video input layer, per-slide timings, audio playlists with crossfades,
-  in/out points on clips
-- Stage layout editor, macros, MIDI / OSC / HTTP control
+- Per-slide timings, audio playlists with crossfades, in/out points on clips
+- Video inputs: NDI sources, per-input crop and colour, picture-in-picture
+- Macros, MIDI / OSC / HTTP control
 - Installers and auto-update
 
 Then (beyond):

@@ -14,11 +14,12 @@ import { PreviewPanel } from './features/PreviewPanel';
 import { Dock } from './features/Dock';
 import { ImportDialog, SettingsDialog, ShortcutsDialog, ThemesDialog } from './features/Dialogs';
 import { ScreensDialog } from './features/ScreensDialog';
+import { StageLayoutDialog } from './features/StageLayoutDialog';
 import { ImportFilesDialog } from './features/ImportFilesDialog';
 import { AudioEngine } from './features/AudioEngine';
 
 const CLEAR_KEYS: Record<string, ClearLayer> = {
-  F1: 'all', F2: 'slide', F3: 'media', F4: 'props', F5: 'messages', F6: 'audio', F7: 'announcements',
+  F1: 'all', F2: 'slide', F3: 'media', F4: 'props', F5: 'messages', F6: 'audio', F7: 'announcements', F8: 'video',
 };
 
 function useGlobalShortcuts() {
@@ -146,6 +147,7 @@ export function App() {
       {dialog === 'themes' && <ThemesDialog />}
       {dialog === 'settings' && <SettingsDialog />}
       {dialog === 'screens' && <ScreensDialog />}
+      {dialog === 'stage' && <StageLayoutDialog />}
       {dialog === 'shortcuts' && <ShortcutsDialog />}
     </div>
   );

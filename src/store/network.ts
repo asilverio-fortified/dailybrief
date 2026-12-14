@@ -4,6 +4,7 @@
 // The server is either hosted by the desktop shell (started and stopped from
 // Settings) or is the stand-alone server this page was loaded from.
 import { create } from 'zustand';
+import { hostGone, hostSignal } from './videoLink';
 import type { Deck } from '../types';
 import { flatten } from '../lib/presentation';
 import { slideText } from '../lib/util';
@@ -60,7 +61,7 @@ export function buildDeck(): Deck {
   };
 }
 
-const CLEAR_LAYERS = ['all', 'slide', 'media', 'props', 'messages', 'audio', 'announcements'] as const;
+const CLEAR_LAYERS = ['all', 'slide', 'media', 'video', 'props', 'messages', 'audio', 'announcements'] as const;
 
 /** Executes a remote-control command. Input comes from the network, so every field is checked. */
 export function runRemoteCommand(input: unknown): void {
@@ -166,6 +167,7 @@ export function startNetwork(): () => void {
     const old = ws;
     ws = null;
     old?.close();
+    hostGone();
     useNet.setState({ clients: {}, remotes: 0 });
   };
 
@@ -180,7 +182,7 @@ export function startNetwork(): () => void {
       sendDeck(true);
     };
     sock.onmessage = (e) => {
-      let msg: { type?: string; counts?: Record<string, number>; remotes?: number; id?: string; cmd?: unknown };
+      let msg: { type?: string; counts?: Record<string, number>; remotes?: number; id?: string; cmd?: unknown; from?: string; data?: unknown };
       try {
         msg = JSON.parse(String(e.data));
       } catch {
@@ -189,10 +191,15 @@ export function startNetwork(): () => void {
       if (msg.type === 'clients') useNet.setState({ clients: msg.counts ?? {}, remotes: msg.remotes ?? 0 });
       else if (msg.type === 'need-media' && typeof msg.id === 'string') void upload(msg.id);
       else if (msg.type === 'cmd') runRemoteCommand(msg.cmd);
+      else if (msg.type === 'rtc' && typeof msg.from === 'string') {
+        const to = msg.from;
+        void hostSignal(to, msg.data, (data) => sendRaw({ type: 'rtc', to, data }));
+      } else if (msg.type === 'rtc-gone' && typeof msg.from === 'string') hostGone(msg.from);
     };
     sock.onclose = () => {
       if (ws !== sock) return;
       ws = null;
+      hostGone();
       useNet.setState({ clients: {}, remotes: 0 });
       if (!stopped && server?.running) retry = setTimeout(connect, 1500);
     };

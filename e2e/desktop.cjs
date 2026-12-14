@@ -11,7 +11,8 @@ const os = require('os');
   const app = await electron.launch({
     executablePath: require(path.join(root, 'node_modules', 'electron')),
     // A throwaway profile, so runs do not see each other's library or media.
-    args: [root, `--user-data-dir=${fs.mkdtempSync(path.join(os.tmpdir(), 'stagelight-e2e-'))}`, ...(process.getuid && process.getuid() === 0 ? ['--no-sandbox'] : [])],
+    // A made-up camera stands in for a real one; whether a page may open it is still up to the app.
+    args: [root, '--use-fake-device-for-media-stream', `--user-data-dir=${fs.mkdtempSync(path.join(os.tmpdir(), 'stagelight-e2e-'))}`, ...(process.getuid && process.getuid() === 0 ? ['--no-sandbox'] : [])],
   });
   let failures = 0;
   const check = (ok, label, detail = '') => {
@@ -33,6 +34,21 @@ const os = require('os');
   await page.keyboard.press('ArrowRight');
   await audience.waitForFunction(() => /I once was lost/.test(document.querySelector('.output').innerText), null, { timeout: 5000 }).catch(() => {});
   check(/I once was lost/.test(await audience.locator('.output').innerText()), 'advancing updates the audience window');
+
+  // Video inputs: the app's own windows may open a camera, and nothing more than that.
+  const hasPicture = (p, timeout = 12000) => p.waitForFunction(() => {
+    const v = document.querySelector('.output [data-layer="video"] .video-input[data-state="live"] video');
+    return !!v && v.videoWidth > 0;
+  }, null, { timeout }).then(() => true, () => false);
+  await page.getByRole('tab', { name: 'Video' }).click();
+  await page.getByRole('button', { name: /Add camera/ }).click();
+  const added = await page.waitForSelector('.video-card .video-input[data-state="live"]', { timeout: 12000 }).then(() => true, () => false);
+  check(added, 'a camera can be added in the desktop app', added ? '' : await page.locator('.video-bin').innerText());
+  await page.locator('.video-thumb').first().click();
+  check(await hasPicture(audience), 'and shows in the audience window');
+  const mic = await page.evaluate(() => navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => (s.getTracks().forEach((t) => t.stop()), 'allowed'), (e) => e.name));
+  check(mic === 'NotAllowedError', 'the microphone is not opened to the app', mic);
+  await page.getByRole('tab', { name: 'Media' }).click();
 
   // Network outputs hosted by the desktop app.
   const { chromium } = require('playwright');
@@ -59,6 +75,7 @@ const os = require('os');
   check(await shows(/I once was lost/), 'a browser on the network shows the live slide');
   await page.keyboard.press('ArrowRight');
   check(await shows(/taught my heart/), 'and follows the operator');
+  check(await hasPicture(device, 20000), 'the live camera reaches it from the desktop app');
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg==', 'base64');
   await page.locator('.media-bin input[type=file]').setInputFiles([{ name: 'red.png', mimeType: 'image/png', buffer: PNG }]);
   await page.locator('.media-cell', { hasText: 'red' }).click();

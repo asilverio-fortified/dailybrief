@@ -209,7 +209,64 @@ export interface PropDef {
   slide: Slide;
 }
 
-export type LayerId = 'media' | 'slide' | 'announcements' | 'props' | 'messages';
+export type LayerId = 'video' | 'media' | 'slide' | 'announcements' | 'props' | 'messages';
+
+/**
+ * A camera or capture device on the operator's computer. Its picture is the
+ * bottom layer: lyrics, props and messages sit over it, and a media background
+ * covers it. Only the picture is used — sound stays with the sound desk.
+ */
+export interface VideoInput {
+  id: ID;
+  name: string;
+  /** Browser device id on the operator's computer; '' = the default camera. */
+  deviceId: string;
+  /** The device's own name, remembered so a missing device can be named. */
+  deviceLabel: string;
+  fit: 'cover' | 'contain';
+  /** Flip left-to-right. */
+  mirror: boolean;
+}
+
+export interface LiveVideo {
+  key: string;
+  input: VideoInput;
+}
+
+export type StageElementKind =
+  | 'current' | 'next' | 'notes' | 'title' | 'clock' | 'timer' | 'video' | 'message' | 'output' | 'input' | 'label';
+
+/** One box on a stage display. Geometry is in 1920×1080 pixels, like slides. */
+export interface StageElement {
+  id: ID;
+  kind: StageElementKind;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Text colour. */
+  color?: string;
+  /** Largest text size; text shrinks from here until it fits the box. */
+  size?: number;
+  align?: 'left' | 'center' | 'right';
+  /** Small caption above the content (NEXT, a timer's name…). */
+  caption?: boolean;
+  /** timer: which one; null follows the timer ticked "On stage" in the Timers tab. */
+  timerId?: ID | null;
+  /** output: which audience screen to show. */
+  screenId?: ID;
+  /** input: which video input to show. */
+  inputId?: ID;
+  /** label: the words. */
+  text?: string;
+}
+
+export interface StageLayout {
+  id: ID;
+  name: string;
+  background: string;
+  elements: StageElement[];
+}
 
 /**
  * Hides part of a screen's output — to fit a round or odd-shaped surface, to
@@ -246,6 +303,8 @@ export interface Screen {
   background: 'black' | 'transparent' | 'green';
   /** Desktop display id to open fullscreen on; null = a normal window. */
   display: number | null;
+  /** stage screens: which layout to show (default: the first). */
+  stageLayoutId?: ID | null;
 }
 
 /** How one audience screen is fed within a look. */
@@ -277,9 +336,7 @@ export interface Settings {
   mediaTransition: Transition;
   thumbSize: number;
   stage: {
-    showClock: boolean;
-    showNext: boolean;
-    showNotes: boolean;
+    /** The timer shown by stage layouts' "stage timer" element. */
     timerId: ID | null;
   };
   /** The look currently routing layers to screens. */
@@ -289,7 +346,7 @@ export interface Settings {
 }
 
 export interface Doc {
-  version: 3;
+  version: 4;
   presentations: Record<ID, Presentation>;
   playlists: Playlist[];
   themes: Theme[];
@@ -298,6 +355,8 @@ export interface Doc {
   messages: MessageDef[];
   props: PropDef[];
   masks: Mask[];
+  videoInputs: VideoInput[];
+  stageLayouts: StageLayout[];
   screens: Screen[];
   looks: Look[];
   settings: Settings;
@@ -334,6 +393,10 @@ export interface LiveState {
   /** The announcement layer: its own slide, independent of `slide`. */
   announcement: LiveSlide | null;
   media: LiveMedia | null;
+  /** The live video input (camera) under everything else. */
+  video: LiveVideo | null;
+  /** Every input, so a stage layout can show one that is not live. */
+  videoInputs: VideoInput[];
   /** Audio bin track. Sound is played by the operator's computer, not by outputs. */
   audio: LiveMedia | null;
   props: PropDef[];
@@ -356,6 +419,8 @@ export interface LiveScreen {
   layers: Record<LayerId, boolean>;
   theme: Theme | null;
   mask: Mask | null;
+  /** stage screens: the layout to draw. */
+  stageLayout: StageLayout | null;
 }
 
 /** What the phone remote needs to drive the open presentation. */

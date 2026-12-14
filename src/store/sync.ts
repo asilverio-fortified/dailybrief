@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Deck, LiveState } from '../types';
 import { setClockOffset } from '../engine/Stage';
 import { useApp } from './store';
+import { setViewerLink, viewerSignal, type VideoSignal } from './videoLink';
 
 const CHANNEL = 'stagelight-live-v2';
 
@@ -76,6 +77,7 @@ export type ServerMsg =
   | { type: 'state'; live: LiveState; sentAt: number }
   | { type: 'deck'; deck: Deck }
   | { type: 'remote'; enabled: boolean }
+  | { type: 'rtc'; data: unknown }
   | { type: 'auth'; ok: boolean; reason?: 'wrong' | 'locked' | 'disabled' | 'required' };
 
 export interface ClientLink {
@@ -145,11 +147,17 @@ export function useRemoteLive(screen: string, network: boolean): { live: LiveSta
           if (msg.type === 'state') {
             syncClock(msg.sentAt);
             setLive(msg.live);
-          }
+          } else if (msg.type === 'rtc') viewerSignal(msg.data);
         },
-        setConnected,
+        (up) => {
+          setConnected(up);
+          setViewerLink(up ? (data: VideoSignal) => link.send({ type: 'rtc', data }) : null);
+        },
       );
-      return () => link.close();
+      return () => {
+        setViewerLink(null);
+        link.close();
+      };
     }
 
     const ch = new BroadcastChannel(CHANNEL);
@@ -180,7 +188,7 @@ export function useRemoteLive(screen: string, network: boolean): { live: LiveSta
 export type RemoteCommand =
   | { name: 'next' }
   | { name: 'prev' }
-  | { name: 'clear'; layer: 'all' | 'slide' | 'media' | 'props' | 'messages' | 'audio' | 'announcements' }
+  | { name: 'clear'; layer: 'all' | 'slide' | 'media' | 'video' | 'props' | 'messages' | 'audio' | 'announcements' }
   | { name: 'goto'; index: number }
   | { name: 'open'; itemId: string }
   | { name: 'stageMessage'; text: string };

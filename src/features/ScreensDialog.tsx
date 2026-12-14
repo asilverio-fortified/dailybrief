@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Monitor, MonitorSpeaker, Plus, Trash2 } from 'lucide-react';
+import { LayoutDashboard, Monitor, MonitorSpeaker, Plus, Trash2 } from 'lucide-react';
 import type { ID, LayerId, Look, Screen, ScreenLook } from '../types';
 import { useApp } from '../store/store';
 import { useNet } from '../store/network';
@@ -22,6 +22,7 @@ export function ScreensDialog() {
   const looks = useApp((s) => s.doc.looks);
   const themes = useApp((s) => s.doc.themes);
   const masks = useApp((s) => s.doc.masks);
+  const stageLayouts = useApp((s) => s.doc.stageLayouts);
   const [tab, setTab] = useState<Tab>('looks');
   const [maskId, setMaskId] = useState<string | null>(null);
   const liveLookId = useApp((s) => s.doc.settings.lookId);
@@ -99,7 +100,27 @@ export function ScreensDialog() {
                     <InlineEdit value={s.name} onCommit={(name) => patchScreen(s.id, { name })} />
                   </span>
                 </td>
-                <td className="muted">{s.kind === 'stage' ? 'Stage display' : 'Audience layers'}</td>
+                <td className="muted">
+                  {s.kind === 'stage' ? (
+                    <span className="row tight">
+                      <select
+                        value={stageLayouts.find((l) => l.id === s.stageLayoutId)?.id ?? stageLayouts[0]?.id ?? ''}
+                        aria-label={`${s.name} layout`}
+                        title="Stage layout"
+                        onChange={(e) => patchScreen(s.id, { stageLayoutId: e.target.value })}
+                      >
+                        {stageLayouts.map((l) => (
+                          <option key={l.id} value={l.id}>{l.name}</option>
+                        ))}
+                      </select>
+                      <button className="icon-btn" title="Edit stage layouts" aria-label="Edit stage layouts" onClick={() => setUI({ dialog: 'stage' })}>
+                        <LayoutDashboard size={14} />
+                      </button>
+                    </span>
+                  ) : (
+                    'Audience layers'
+                  )}
+                </td>
                 <td>
                   {s.kind === 'audience' ? (
                     <select

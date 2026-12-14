@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useRemoteLive } from './store/sync';
 import { FitStage } from './engine/Stage';
-import { OutputView, StageView } from './engine/Output';
+import { OutputView } from './engine/Output';
+import { StageView } from './engine/StageDisplay';
 import { APP_NAME } from './lib/util';
 import { isDesktop } from './outputs';
 
@@ -51,7 +52,7 @@ export function OutputWindow({ screenId, network }: { screenId: string; network:
     <div className={`output-window ${idle ? 'idle' : ''}`} onDoubleClick={toggleFullscreen}>
       <FitStage className="output-fit">
         {live && screen ? (
-          screen.kind === 'stage' ? <StageView live={live} /> : <OutputView live={live} screen={screen} />
+          screen.kind === 'stage' ? <StageView live={live} layout={screen.stageLayout} /> : <OutputView live={live} screen={screen} />
         ) : null}
       </FitStage>
       {!embedded && !transparent && !live && (

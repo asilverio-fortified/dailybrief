@@ -335,10 +335,9 @@ export function SettingsDialog() {
       <NetworkPanel />
 
       <h3 className="form-title">Stage display</h3>
-      <div className="row wrap">
-        <Toggle label="Clock" checked={settings.stage.showClock} onChange={(v) => edit((d) => void (d.settings.stage.showClock = v))} />
-        <Toggle label="Next slide" checked={settings.stage.showNext} onChange={(v) => edit((d) => void (d.settings.stage.showNext = v))} />
-        <Toggle label="Slide notes" checked={settings.stage.showNotes} onChange={(v) => edit((d) => void (d.settings.stage.showNotes = v))} />
+      <div className="row">
+        <p className="hint grow">Arrange what the platform sees: words, next slide, notes, clocks, timers, a camera or a copy of the main screen.</p>
+        <button className="btn" onClick={() => setUI({ dialog: 'stage' })}>Stage layouts…</button>
       </div>
 
       <h3 className="form-title">Media transition</h3>
@@ -425,7 +424,7 @@ const SHORTCUTS: [string, string][] = [
   ['←  ↑', 'Previous slide'],
   ['1–9, C, B, P, T…', 'Jump to a group by its hotkey (shown on the slide)'],
   ['F1', 'Clear all layers'],
-  ['F2 / F3 / F4 / F5 / F6 / F7', 'Clear slide / media / props / message / audio / announcements'],
+  ['F2 / F3 / F4 / F5 / F6 / F7 / F8', 'Clear slide / media / props / message / audio / announcements / video input'],
   ['⌘E', 'Toggle the slide editor'],
   ['⌘B', 'Scripture'],
   ['⌘N', 'New presentation'],

@@ -288,6 +288,10 @@ async function startNetworkServer(opts) {
         config = { remote: !!msg.remote, pin: String(msg.pin ?? '') };
         if (!config.remote) for (const c of clients.values()) c.authed = false;
         broadcast(JSON.stringify({ type: 'remote', enabled: config.remote }));
+      } else if (msg.type === 'rtc' && typeof msg.to === 'string') {
+        for (const [sock, c] of clients) {
+          if (c.id === msg.to && sock.readyState === 1) sock.send(JSON.stringify({ type: 'rtc', data: msg.data }));
+        }
       }
     });
     ws.on('close', () => {
@@ -296,7 +300,7 @@ async function startNetworkServer(opts) {
   }
 
   function onClient(ws, ip) {
-    const client = { screen: null, authed: false, ip };
+    const client = { id: crypto.randomBytes(8).toString('hex'), screen: null, authed: false, ip };
     clients.set(ws, client);
     ws.send(JSON.stringify({ type: 'remote', enabled: config.remote }));
     if (lastState) ws.send(lastState);
@@ -333,10 +337,15 @@ async function startNetworkServer(opts) {
       } else if (msg.type === 'cmd') {
         if (!client.authed || !config.remote) return ws.send(JSON.stringify({ type: 'auth', ok: false, reason: 'required' }));
         toOperator({ type: 'cmd', cmd: msg.cmd });
+      } else if (msg.type === 'rtc') {
+        // Set-up messages for a live video link, passed between an output and the operator.
+        if (!client.screen || client.screen === 'remote' || data.length > 65536) return;
+        toOperator({ type: 'rtc', from: client.id, data: msg.data });
       }
     });
     ws.on('close', () => {
       clients.delete(ws);
+      toOperator({ type: 'rtc-gone', from: client.id });
       reportClients();
     });
   }

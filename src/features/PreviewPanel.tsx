@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Pause, Play, Send, SlidersHorizontal } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LayoutDashboard, Pause, Play, Send, SlidersHorizontal } from 'lucide-react';
 import type { LiveSlide } from '../types';
 import type { SlideLayer } from '../lib/presentation';
 import { useApp } from '../store/store';
 import { FitStage } from '../engine/Stage';
-import { OutputView, StageView } from '../engine/Output';
+import { OutputView } from '../engine/Output';
+import { StageView } from '../engine/StageDisplay';
 import { slideText } from '../lib/util';
 import { Transport } from './Transport';
 
@@ -82,13 +83,17 @@ export function PreviewPanel() {
   const settings = useApp((s) => s.doc.settings);
   const screens = useApp((s) => s.doc.screens);
   const looks = useApp((s) => s.doc.looks);
+  const stageLayouts = useApp((s) => s.doc.stageLayouts);
   const { clear, next, prev, setStageMessage, edit, setUI } = useApp.getState();
   const [draft, setDraft] = useState('');
   const [previewId, setPreviewId] = useState<string | null>(null);
   const audience = screens.filter((sc) => sc.kind === 'audience');
   const shown = audience.find((sc) => sc.id === previewId) ?? audience[0];
   const [showStage, setShowStage] = useState(true);
-  const anything = !!(live.slide || live.announcement || live.media || live.props.length || live.message || live.audio);
+  // The stage preview follows the first stage screen; its layout can be switched from here mid-service.
+  const stageScreen = screens.find((sc) => sc.kind === 'stage');
+  const stageLayout = stageLayouts.find((l) => l.id === stageScreen?.stageLayoutId) ?? stageLayouts[0];
+  const anything = !!(live.slide || live.announcement || live.media || live.video || live.props.length || live.message || live.audio);
   const slideTimed = useApp((s) => !!(live.slide && s.doc.presentations[live.slide.presentationId]?.advance));
 
   return (
@@ -135,6 +140,7 @@ export function PreviewPanel() {
         <ClearButton label="Message" hotkey="F5" active={!!live.message} onClick={() => clear('messages')} />
         <ClearButton label="Audio" hotkey="F6" active={!!live.audio} onClick={() => clear('audio')} />
         <ClearButton label="Announce" hotkey="F7" active={!!live.announcement} onClick={() => clear('announcements')} />
+        <ClearButton label="Video" hotkey="F8" active={!!live.video} onClick={() => clear('video')} />
       </div>
 
       <Transport slot="media" />
@@ -172,9 +178,26 @@ export function PreviewPanel() {
         <span>Stage Display</span>
         <button className="link-btn" onClick={() => setShowStage((v) => !v)}>{showStage ? 'Hide' : 'Show'}</button>
       </div>
+      {stageScreen && stageLayout && (
+        <div className="look-row">
+          <span className="panel-sub">Layout</span>
+          <select
+            aria-label="Stage layout"
+            value={stageLayout.id}
+            onChange={(e) => edit((d) => void (d.screens.find((sc) => sc.id === stageScreen.id)!.stageLayoutId = e.target.value))}
+          >
+            {stageLayouts.map((l) => (
+              <option key={l.id} value={l.id}>{l.name}</option>
+            ))}
+          </select>
+          <button className="icon-btn" title="Edit stage layouts" aria-label="Edit stage layouts" onClick={() => setUI({ dialog: 'stage' })}>
+            <LayoutDashboard size={15} />
+          </button>
+        </div>
+      )}
       {showStage && (
         <FitStage className="preview-stage small">
-          <StageView live={live} />
+          <StageView live={live} layout={stageLayout} />
         </FitStage>
       )}
 

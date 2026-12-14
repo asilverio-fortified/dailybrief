@@ -11,12 +11,23 @@ describe('looks', () => {
   it('routes layers and themes per screen from the active look', () => {
     const screens = resolveScreens(doc);
     expect(Object.keys(screens)).toEqual(['main', 'stream', 'stage']);
-    expect(screens.main.layers).toEqual({ media: true, slide: true, announcements: true, props: true, messages: true });
+    expect(screens.main.layers).toEqual({ video: true, media: true, slide: true, announcements: true, props: true, messages: true });
     expect(screens.main.theme).toBeNull();
     expect(screens.stream.layers.media).toBe(false);
+    expect(screens.stream.layers.video).toBe(false);
     expect(screens.stream.theme?.id).toBe('theme-lower');
     expect(screens.stream.background).toBe('transparent');
     expect(screens.stage.kind).toBe('stage');
+    // A stage screen with no choice made shows the first layout; audience screens carry none.
+    expect(screens.stage.stageLayout?.id).toBe('stage-standard');
+    expect(screens.main.stageLayout).toBeNull();
+  });
+
+  it('gives a stage screen the layout it was assigned', () => {
+    const screens = doc.screens.map((s) => (s.kind === 'stage' ? { ...s, stageLayoutId: 'stage-speaker' } : s));
+    expect(resolveScreens({ ...doc, screens }).stage.stageLayout?.name).toBe('Speaker');
+    const gone = doc.screens.map((s) => (s.kind === 'stage' ? { ...s, stageLayoutId: 'deleted' } : s));
+    expect(resolveScreens({ ...doc, screens: gone }).stage.stageLayout?.id).toBe('stage-standard');
   });
 
   it('follows a change of look and falls back when the look is missing', () => {
@@ -29,7 +40,7 @@ describe('looks', () => {
 
   it('gives screens a look does not mention every layer', () => {
     expect(screenLook(defaultLooks(doc.themes)[0], 'brand-new')).toEqual({
-      layers: { media: true, slide: true, announcements: true, props: true, messages: true },
+      layers: { video: true, media: true, slide: true, announcements: true, props: true, messages: true },
       themeId: null,
       maskId: null,
     });
@@ -77,7 +88,7 @@ describe('migrateDoc', () => {
     v1.settings.displays = { audience: 7, stage: null };
 
     const out = migrateDoc(v1) as Doc;
-    expect(out.version).toBe(3);
+    expect(out.version).toBe(4);
     expect(out.screens.map((s) => s.id)).toEqual(['main', 'stream', 'stage']);
     expect(out.screens[0].display).toBe(7);
     expect(out.looks.length).toBeGreaterThan(0);
@@ -101,12 +112,38 @@ describe('migrateDoc', () => {
     v2.looks[0].screens.main.maskId = 'gone';
 
     const out = migrateDoc(v2) as Doc;
-    expect(out.version).toBe(3);
+    expect(out.version).toBe(4);
     expect(out.masks).toEqual([]);
     expect(out.looks[0].screens.stream.layers.announcements).toBe(true);
     expect(out.looks[0].screens.stream.layers.media).toBe(false);
     expect(out.looks[0].screens.main.maskId).toBeNull();
     expect(resolveScreens(out).main.mask).toBeNull();
+  });
+
+  it('upgrades a version 3 library: the old stage switches become its Standard layout', () => {
+    const v3 = JSON.parse(JSON.stringify(seedDoc())) as Record<string, any>;
+    v3.version = 3;
+    delete v3.videoInputs;
+    delete v3.stageLayouts;
+    v3.settings.stage = { showClock: false, showNext: true, showNotes: false, timerId: 'timer-1' };
+    for (const look of v3.looks) for (const sl of Object.values<any>(look.screens)) delete sl.layers.video;
+    v3.screens.find((s: any) => s.kind === 'stage').stageLayoutId = 'not-there';
+
+    const out = migrateDoc(v3) as Doc;
+    expect(out.version).toBe(4);
+    expect(out.videoInputs).toEqual([]);
+    expect(out.settings.stage).toEqual({ timerId: 'timer-1' });
+    const kinds = out.stageLayouts[0].elements.map((e) => e.kind);
+    expect(out.stageLayouts[0].name).toBe('Standard');
+    expect(kinds).toContain('current');
+    expect(kinds).toContain('next');
+    expect(kinds).not.toContain('clock');
+    expect(kinds).not.toContain('notes');
+    expect(out.stageLayouts.map((l) => l.name)).toEqual(['Standard', 'Lyrics, large', 'Speaker']);
+    expect(out.screens.find((s) => s.kind === 'stage')!.stageLayoutId).toBeNull();
+    // The camera follows the choice already made for backgrounds: none on the keyed stream.
+    expect(out.looks[0].screens.main.layers.video).toBe(true);
+    expect(out.looks[0].screens.stream.layers.video).toBe(false);
   });
 
   it('leaves a current library alone and rejects other data', () => {

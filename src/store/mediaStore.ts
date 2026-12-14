@@ -26,6 +26,9 @@ export function setNetworkMediaMode(on: boolean): void {
   networkMedia = on;
 }
 
+/** True in an output served to another device: it has no local media store and no access to the operator's cameras. */
+export const isNetworkOutput = (): boolean => networkMedia;
+
 /** URL for a media item: an object URL for the stored blob, or a server URL on network outputs. */
 export function mediaUrl(id: ID): Promise<string | null> {
   if (networkMedia) return Promise.resolve(`/media/${encodeURIComponent(id)}`);

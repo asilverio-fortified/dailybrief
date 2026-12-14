@@ -60,8 +60,9 @@ const PNG = Buffer.from(
   const server = await startNetworkServer({ dist, port: 0, host: '127.0.0.1', standalone: true });
   const base = `http://127.0.0.1:${server.port}`;
 
-  const browser = await chromium.launch();
-  const operatorCtx = await browser.newContext({ viewport: { width: 1600, height: 960 }, deviceScaleFactor: 2 });
+  // A made-up camera stands in for a real one. Only the operator's computer may use it.
+  const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  const operatorCtx = await browser.newContext({ viewport: { width: 1600, height: 960 }, deviceScaleFactor: 2, permissions: ['camera'] });
   const deviceCtx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const phoneCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   const errors = [];
@@ -142,6 +143,95 @@ const PNG = Buffer.from(
   const mediaPath = await main.evaluate(() => new URL(document.querySelector('img.media-fill').src).pathname);
   const ranged = await request(server.port, { path: mediaPath, headers: { Range: 'bytes=0-7' } });
   check(ranged.status === 206 && ranged.body.length === 8 && ranged.body.subarray(1, 4).toString() === 'PNG', 'media supports range requests (video seeking)');
+
+  step('Camera over the network');
+  {
+    await page.getByRole('tab', { name: 'Video' }).click();
+    await page.getByRole('button', { name: /Add camera/ }).click();
+    const card = page.locator('.video-card').first();
+    check(!!(await until(() => card.locator('.video-input[data-state="live"]').count(), 8000)), 'the operator adds a camera');
+    const inputId = await card.getAttribute('data-video-input');
+
+    // Asking for a camera that is not on any screen gets nothing.
+    const ask = (id) => main.evaluate((wanted) => new Promise((resolve) => {
+      const ws = new WebSocket(`ws://${location.host}/live?role=client`);
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ type: 'hello', screen: 'main' }));
+        ws.send(JSON.stringify({ type: 'rtc', data: { kind: 'want', session: 'probe', inputId: wanted } }));
+      };
+      ws.onmessage = (e) => {
+        const msg = JSON.parse(e.data);
+        if (msg.type !== 'rtc') return;
+        ws.close();
+        resolve(msg.data.kind);
+      };
+      setTimeout(() => resolve('nothing'), 3000);
+    }), id);
+    check((await ask(inputId)) === 'unavailable', 'a device cannot pull a camera that is not on screen', await ask(inputId));
+
+    await card.locator('.video-thumb').click();
+    const picture = main.locator('.output [data-layer="video"] .video-input[data-state="live"] video');
+    check(!!(await until(() => picture.count(), 15000)), 'a live camera reaches an output on another device');
+    check(!!(await until(() => picture.evaluate((v) => v.videoWidth > 0 && v.currentTime > 0.2), 10000)), 'and its picture is moving there');
+    check(/How precious|Amazing|lost|grace/i.test(await text(main)), 'with the slide on top');
+    check((await stream.locator('.video-input').count()) === 0, 'the look keeps it off the stream output');
+    check((await ask('no-such-input')) === 'unavailable', 'an unknown input is refused');
+    await main.waitForTimeout(300);
+    await main.screenshot({ path: path.join(OUT, 'network-camera.png') });
+
+    // A late joiner gets it too, and a stage layout can carry it.
+    const late = await open(deviceCtx, '/main', 'late');
+    check(!!(await until(() => late.locator('.video-input[data-state="live"] video').evaluate((v) => v.videoWidth > 0), 15000)), 'a late-joining output gets the camera');
+    await late.close();
+    // A receiver that never lets go: the operator's side must stop sending by itself.
+    await main.evaluate((wanted) => new Promise((resolve) => {
+      const ws = new WebSocket(`ws://${location.host}/live?role=client`);
+      const pc = new RTCPeerConnection();
+      const send = (data) => ws.send(JSON.stringify({ type: 'rtc', data: { session: 'clingy', ...data } }));
+      window.__clingy = pc;
+      pc.onicecandidate = (e) => e.candidate && send({ kind: 'ice', candidate: e.candidate.toJSON() });
+      pc.onconnectionstatechange = () => pc.connectionState === 'connected' && resolve(true);
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ type: 'hello', screen: 'main' }));
+        send({ kind: 'want', inputId: wanted });
+      };
+      ws.onmessage = async (e) => {
+        const msg = JSON.parse(e.data);
+        if (msg.type !== 'rtc' || msg.data.session !== 'clingy') return;
+        if (msg.data.kind === 'offer') {
+          await pc.setRemoteDescription({ type: 'offer', sdp: msg.data.sdp });
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          send({ kind: 'answer', sdp: answer.sdp });
+        } else if (msg.data.kind === 'ice') await pc.addIceCandidate(msg.data.candidate).catch(() => {});
+      };
+      setTimeout(() => resolve(false), 12000);
+    }), inputId);
+    const received = () => main.evaluate(async () => {
+      let bytes = 0;
+      (await window.__clingy.getStats()).forEach((r) => {
+        if (r.type === 'inbound-rtp') bytes += r.bytesReceived;
+      });
+      return bytes;
+    });
+    check(!!(await until(async () => (await received()) > 0, 8000)), 'video flows to a receiver while the input is live');
+
+    await page.keyboard.press('F8');
+    check(!!(await until(async () => (await main.locator('.video-input').count()) === 0)), 'clearing the input clears it on the network');
+    await main.waitForTimeout(1000);
+    const then = await received();
+    await main.waitForTimeout(1500);
+    check((await received()) === then, 'and the operator stops sending, even to a receiver that does not let go', `${then} → ${await received()}`);
+    await main.evaluate(() => window.__clingy.close());
+
+    await page.getByRole('button', { name: 'Edit stage layouts' }).click();
+    await page.getByLabel('Add element').selectOption('input');
+    check(!!(await until(() => stage.locator('[data-stage-kind="input"] .video-input[data-state="live"] video').evaluate((v) => v.videoWidth > 0), 15000)), 'a camera on a stage layout reaches a network stage display');
+    await page.keyboard.press('Delete');
+    check(!!(await until(async () => (await stage.locator('[data-stage-kind="input"]').count()) === 0)), 'and goes when it is removed');
+    await page.keyboard.press('Escape');
+    await page.getByRole('tab', { name: 'Media' }).click();
+  }
 
   step('Phone remote');
   const remote = await open(phoneCtx, '/remote', 'remote');

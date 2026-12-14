@@ -1,8 +1,10 @@
 import type { Doc, ID, LayerId, LiveScreen, Look, Mask, Screen, ScreenLook, Slide, Theme } from '../types';
 import { STAGE_H } from '../types';
 import { clone, defaultTextStyle, primaryTextElement, uid } from './util';
+import { defaultStageLayouts } from './stage';
 
 export const LAYERS: { id: LayerId; label: string; short?: string }[] = [
+  { id: 'video', label: 'Video input', short: 'Video' },
   { id: 'media', label: 'Media' },
   { id: 'slide', label: 'Slides' },
   { id: 'announcements', label: 'Announcements', short: 'Announce' },
@@ -10,7 +12,7 @@ export const LAYERS: { id: LayerId; label: string; short?: string }[] = [
   { id: 'messages', label: 'Messages' },
 ];
 
-export const ALL_LAYERS: Record<LayerId, boolean> = { media: true, slide: true, announcements: true, props: true, messages: true };
+export const ALL_LAYERS: Record<LayerId, boolean> = { video: true, media: true, slide: true, announcements: true, props: true, messages: true };
 
 export function fullScreenLook(): ScreenLook {
   return { layers: { ...ALL_LAYERS }, themeId: null, maskId: null };
@@ -33,7 +35,7 @@ export function defaultLooks(themes: Theme[]): Look[] {
       screens: {
         main: fullScreenLook(),
         // The stream keys lyrics over the camera: no backgrounds, lower-third text.
-        stream: { layers: { media: false, slide: true, announcements: false, props: true, messages: true }, themeId: lower, maskId: null },
+        stream: { layers: { video: false, media: false, slide: true, announcements: false, props: true, messages: true }, themeId: lower, maskId: null },
       },
     },
     { id: 'look-full', name: 'Full Screen Everywhere', screens: { main: fullScreenLook(), stream: fullScreenLook() } },
@@ -42,7 +44,7 @@ export function defaultLooks(themes: Theme[]): Look[] {
       name: 'Stream Clean (no lyrics)',
       screens: {
         main: fullScreenLook(),
-        stream: { layers: { media: false, slide: false, announcements: false, props: true, messages: false }, themeId: null, maskId: null },
+        stream: { layers: { video: false, media: false, slide: false, announcements: false, props: true, messages: false }, themeId: null, maskId: null },
       },
     },
   ];
@@ -58,7 +60,7 @@ export function screenLook(look: Look | undefined, screenId: ID): ScreenLook {
 }
 
 /** Resolves the active look into the per-screen configuration outputs render from. */
-export function resolveScreens(doc: Pick<Doc, 'screens' | 'looks' | 'themes' | 'masks' | 'settings'>): Record<ID, LiveScreen> {
+export function resolveScreens(doc: Pick<Doc, 'screens' | 'looks' | 'themes' | 'masks' | 'stageLayouts' | 'settings'>): Record<ID, LiveScreen> {
   const look = doc.looks.find((l) => l.id === doc.settings.lookId) ?? doc.looks[0];
   const out: Record<ID, LiveScreen> = {};
   for (const screen of doc.screens) {
@@ -70,6 +72,9 @@ export function resolveScreens(doc: Pick<Doc, 'screens' | 'looks' | 'themes' | '
       layers: sl.layers,
       theme: (sl.themeId && doc.themes.find((t) => t.id === sl.themeId)) || null,
       mask: (sl.maskId && doc.masks.find((m) => m.id === sl.maskId)) || null,
+      stageLayout: screen.kind === 'stage'
+        ? (doc.stageLayouts.find((l) => l.id === screen.stageLayoutId) ?? doc.stageLayouts[0] ?? null)
+        : null,
     };
   }
   return out;
@@ -122,7 +127,7 @@ export function themedSlide(slide: Slide, theme: Theme): Slide {
 export function migrateDoc(input: unknown): Doc | null {
   const d = input as Record<string, unknown> | null;
   if (!d || typeof d !== 'object' || !d.presentations || !Array.isArray(d.playlists) || !d.settings) return null;
-  if (d.version !== 1 && d.version !== 2 && d.version !== 3) return null;
+  if (typeof d.version !== 'number' || d.version < 1 || d.version > 4) return null;
   const doc = d as unknown as Doc & { settings: Doc['settings'] & { displays?: { audience: number | null; stage: number | null } } };
 
   if (!Array.isArray(doc.screens) || !doc.screens.length) {
@@ -145,7 +150,26 @@ export function migrateDoc(input: unknown): Doc | null {
       if (!sl.maskId || !doc.masks.some((m) => m.id === sl.maskId)) sl.maskId = null;
     }
   }
-  doc.version = 3;
+  // Version 4 added video inputs and editable stage layouts.
+  if (!Array.isArray(doc.videoInputs)) doc.videoInputs = [];
+  for (const look of doc.looks) {
+    // A screen that takes no backgrounds (a keyed stream) should not start showing the camera.
+    for (const sl of Object.values(look.screens)) sl.layers.video ??= sl.layers.media;
+  }
+  const stage = (doc.settings.stage ?? { timerId: null }) as Doc['settings']['stage'] & { showClock?: boolean; showNext?: boolean; showNotes?: boolean };
+  if (!Array.isArray(doc.stageLayouts) || !doc.stageLayouts.length) {
+    doc.stageLayouts = defaultStageLayouts({
+      clock: stage.showClock ?? true,
+      next: stage.showNext ?? true,
+      notes: stage.showNotes ?? true,
+      mainScreenId: doc.screens.find((s) => s.kind === 'audience')?.id,
+    });
+  }
+  doc.settings.stage = { timerId: stage.timerId ?? null };
+  for (const screen of doc.screens) {
+    if (screen.stageLayoutId && !doc.stageLayouts.some((l) => l.id === screen.stageLayoutId)) screen.stageLayoutId = null;
+  }
+  doc.version = 4;
   return doc;
 }
 

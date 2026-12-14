@@ -90,8 +90,9 @@ const PNG = Buffer.from(
 );
 
 (async () => {
-  const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 1600, height: 960 }, deviceScaleFactor: 2 });
+  // A made-up camera (a moving test pattern) stands in for a real one.
+  const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  const ctx = await browser.newContext({ viewport: { width: 1600, height: 960 }, deviceScaleFactor: 2, permissions: ['camera'] });
   const page = await ctx.newPage();
   const errors = [];
   const watch = (p, name) => {
@@ -395,7 +396,7 @@ const PNG = Buffer.from(
       check(!!drift, 'picture and sound stay together');
       await transport.getByLabel('Video volume').fill('0.4');
       check(!!(await until(async () => Math.abs((await voice('media')).volume - 0.4) < 0.01)), 'volume follows the slider');
-      check(!!(await until(async () => /video\s*-0:0[0-3]/i.test(await stage.locator('.stage-meters').innerText()))), 'stage display counts the video down', await stage.locator('.stage-meters').innerText());
+      check(!!(await until(async () => /video\s*-0:0[0-3]/i.test(await stage.locator('.stage-timer.video').innerText()))), 'stage display counts the video down', await stage.locator('.stage-view').innerText());
       await shot(page, 'operator-transport');
       check(!!(await until(async () => (await audience.locator('video.media-fill').count()) === 0, 8000)), 'the video clears itself when it ends');
       check((await page.locator('.media-transport.media').count()) === 0, 'and its transport goes away');
@@ -574,6 +575,132 @@ const PNG = Buffer.from(
     await page.getByLabel('Stream: Media').uncheck();
     await page.keyboard.press('Escape');
     await page.keyboard.press('F1');
+  }
+
+  step('Video inputs');
+  {
+    await dockTab('Video');
+    check((await page.locator('.video-card').count()) === 0, 'no inputs to begin with');
+    await page.getByRole('button', { name: /Add camera/ }).click();
+    const card = page.locator('.video-card').first();
+    check(!!(await until(() => card.count(), 8000)), 'a camera on this computer is added as an input');
+    check(!!(await until(() => card.locator('.video-input[data-state="live"]').count(), 8000)), 'its thumbnail shows the picture');
+    await openItem('Amazing Grace');
+    await cells().first().click();
+    await card.locator('.video-thumb').click();
+    const audVideo = audience.locator('.output [data-layer="video"] .video-input[data-state="live"] video');
+    check(!!(await until(() => audVideo.count(), 8000)), 'the camera reaches the audience screen');
+    check(!!(await until(() => audVideo.evaluate((v) => v.videoWidth > 0 && v.currentTime > 0.2), 8000)), 'and its picture is moving');
+    const order = await audience.evaluate(() => [...document.querySelectorAll('.output [data-layer]')].map((n) => n.dataset.layer).join(' '));
+    check(order === 'video media slide announcements props messages', 'the camera is the bottom layer', order);
+    check(/Amazing grace/.test(await audText()), 'with the slide on top of it');
+    check(!isBlack(await pixel(audience, 640, 360)), 'the screen shows a picture');
+    check((await stream2.locator('.video-input').count()) === 0, 'the look keeps the camera off the stream screen');
+    check((await page.locator('.clear-btn.active', { hasText: 'Video' }).count()) === 1 && (await card.locator('.badge.live').count()) === 1, 'the operator sees that the input is live');
+
+    await card.locator('.toggle', { hasText: 'Mirror' }).locator('input').check();
+    check(!!(await until(() => audVideo.evaluate((v) => /scaleX\(-1\)/.test(v.style.transform)))), 'mirroring applies to the live picture');
+    await card.getByRole('button', { name: 'Fit', exact: true }).click();
+    check(!!(await until(() => audVideo.evaluate((v) => v.style.objectFit === 'contain'))), 'so does fit / fill');
+    await card.locator('.toggle', { hasText: 'Mirror' }).locator('input').uncheck();
+    await card.getByRole('button', { name: 'Fill', exact: true }).click();
+    await audience.waitForTimeout(400);
+    await shot(page, 'operator-video-input');
+    await shot(audience, 'audience-camera');
+
+    await page.keyboard.press('F8');
+    check(!!(await until(async () => (await audience.locator('.video-input').count()) === 0, 4000)), 'F8 clears the video input');
+    check(/Amazing grace/.test(await audText()), 'and leaves the slide');
+    await card.locator('.video-thumb').click();
+    await until(() => audVideo.count(), 8000);
+    await page.keyboard.press('F1');
+    check(!!(await until(async () => (await audience.locator('.video-input').count()) === 0, 4000)), 'Clear All clears it too');
+  }
+
+  step('Stage layouts');
+  {
+    await openItem('Amazing Grace');
+    await cells().first().click();
+    const kinds = () => stage.evaluate(() => [...document.querySelectorAll('[data-stage-kind]')].map((n) => n.dataset.stageKind).join(' '));
+    check(!!(await until(async () => /Amazing grace/.test(await stage.locator('.stage-current').innerText()))) && /title/.test(await kinds()), 'the stage screen starts on the Standard layout', await kinds());
+    await page.getByLabel('Stage layout', { exact: true }).selectOption({ label: 'Lyrics, large' });
+    check(!!(await until(async () => (await kinds()) === 'current next clock message')), 'switching layout changes the stage screen at once', await kinds());
+    const words = await stage.locator('[data-stage-kind="current"]').evaluate((box) => `${box.style.height} ${getComputedStyle(box.firstElementChild).textAlign} ${box.firstElementChild.innerText.split('\n').length}`);
+    check(words === '640px center 2', 'with more room for the words, centred, line breaks kept', words);
+    const fitsBox = await stage.locator('[data-stage-kind="current"]').evaluate((box) => box.firstElementChild.offsetHeight <= box.offsetHeight + 1 && box.firstElementChild.scrollWidth <= box.offsetWidth + 1);
+    check(fitsBox, 'words are shrunk to fit their box');
+
+    await page.getByRole('button', { name: 'Edit stage layouts' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Stage Layouts' });
+    check((await dialog.locator('.side-row.active', { hasText: 'Lyrics, large' }).locator('.badge.live').count()) === 1, 'the editor opens on the layout in use');
+
+    // Drag the clock up and to the left: the editor is drawn at one third size.
+    const clock = stage.locator('[data-stage-kind="clock"]');
+    const place = () => clock.evaluate((n) => `${n.style.left} ${n.style.top}`);
+    check((await place()) === '1500px 970px', 'the clock starts bottom right', await place());
+    const hit = dialog.locator('.stage-hit[data-stage-element="clock"]');
+    const b = await hit.boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2 - 50, b.y + b.height / 2 - 30, { steps: 4 });
+    await page.mouse.move(b.x + b.width / 2 - 100, b.y + b.height / 2 - 60, { steps: 4 });
+    await page.mouse.up();
+    check(!!(await until(async () => (await place()) === '1200px 790px')), 'dragging an element moves it on the stage screen as you drag', await place());
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Shift+ArrowDown');
+    check(!!(await until(async () => (await place()) === '1201px 800px')), 'arrow keys nudge it', await place());
+    await dialog.getByLabel('Width').fill('500');
+    check(!!(await until(async () => (await clock.evaluate((n) => n.style.width)) === '500px')), 'its size can be typed in');
+    await dialog.locator('.stage-inspector .seg').getByRole('button', { name: 'Centre' }).click();
+    check(!!(await until(async () => (await stage.locator('.stage-clock').evaluate((n) => getComputedStyle(n).textAlign)) === 'center')), 'and its alignment set');
+
+    // Resize by a handle: pull the top edge of the words down.
+    const cur = dialog.locator('.stage-hit[data-stage-element="current"]');
+    await cur.click({ position: { x: 20, y: 20 } });
+    const hb = await cur.locator('.handle.h-n').boundingBox();
+    await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2 + 40, { steps: 5 });
+    await page.mouse.up();
+    const curBox = () => stage.locator('[data-stage-kind="current"]').evaluate((n) => `${n.style.top} ${n.style.height}`);
+    check(!!(await until(async () => (await curBox()) === '170px 520px')), 'handles resize an element', await curBox());
+
+    // Add, edit and remove an element.
+    await dialog.getByLabel('Add element').selectOption('label');
+    await dialog.getByLabel('Words').fill('BAND');
+    check(!!(await until(() => stage.locator('.stage-label', { hasText: 'BAND' }).count())), 'a text element can be added');
+    await dialog.getByLabel('Add element').selectOption('input');
+    check(!!(await until(() => stage.locator('[data-stage-kind="input"] .video-input[data-state="live"]').count(), 8000)), 'a camera can be put on the stage screen');
+    await dialog.getByLabel('Add element').selectOption('output');
+    check(!!(await until(async () => /Amazing grace/.test(await stage.locator('[data-stage-kind="output"] .output').innerText()))), 'and so can a copy of the main screen');
+    await stage.waitForTimeout(300);
+    await shot(page, 'stage-layout-editor');
+    await shot(stage, 'stage-layout-custom');
+    await page.keyboard.press('Delete');
+    check(!!(await until(async () => (await stage.locator('[data-stage-kind="output"]').count()) === 0)), 'Delete removes the selected element');
+    await page.keyboard.press('Control+z');
+    check(!!(await until(() => stage.locator('[data-stage-kind="output"]').count())), 'and undo brings it back');
+    await page.keyboard.press('Control+Shift+z');
+    await until(async () => (await stage.locator('[data-stage-kind="output"]').count()) === 0);
+
+    // A new layout, shown on the stage screen, then deleted while in use.
+    await dialog.getByRole('button', { name: 'New layout' }).click();
+    check((await kinds()) !== 'current clock', 'a new layout is not shown until asked');
+    await dialog.getByRole('button', { name: 'Show on Stage' }).click();
+    check(!!(await until(async () => (await kinds()) === 'current clock')), 'a new layout can be put on the stage screen from the editor', await kinds());
+    await dialog.getByRole('button', { name: 'Delete layout' }).click();
+    check(!!(await until(async () => /title/.test(await kinds()))), 'deleting the layout in use falls back to another', await kinds());
+    await page.keyboard.press('Escape');
+    check((await page.getByLabel('Stage layout', { exact: true }).locator('option').count()) === 3, 'three layouts remain');
+
+    // The Speaker layout: main screen, clock, notes.
+    await page.getByLabel('Stage layout', { exact: true }).selectOption({ label: 'Speaker' });
+    check(!!(await until(async () => /Amazing grace/.test(await stage.locator('[data-stage-kind="output"] .output').innerText()))), 'the Speaker layout shows the main screen');
+    await stage.waitForTimeout(300);
+    await shot(stage, 'stage-speaker');
+    await page.getByLabel('Stage layout', { exact: true }).selectOption({ label: 'Standard' });
+    await page.keyboard.press('F1');
+    await dockTab('Media');
   }
 
   step('Import from other programs');

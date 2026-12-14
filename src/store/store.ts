@@ -12,8 +12,8 @@ import { seedDoc } from './seed';
 const DOC_KEY = 'stagelight:doc';
 
 export type View = 'show' | 'edit' | 'reflow' | 'bible';
-export type DockTab = 'media' | 'audio' | 'timers' | 'messages' | 'props';
-export type Dialog = null | 'import' | 'importFiles' | 'settings' | 'themes' | 'shortcuts' | 'screens';
+export type DockTab = 'media' | 'video' | 'audio' | 'timers' | 'messages' | 'props';
+export type Dialog = null | 'import' | 'importFiles' | 'settings' | 'themes' | 'shortcuts' | 'screens' | 'stage';
 
 /** What the slide editor is editing: a presentation slide or a prop. */
 export type EditTarget = { kind: 'slide' } | { kind: 'prop'; propId: ID };
@@ -39,7 +39,7 @@ interface LiveContext {
   playlistItemId: ID | null;
 }
 
-export type ClearLayer = 'slide' | 'media' | 'announcements' | 'props' | 'messages' | 'audio' | 'all';
+export type ClearLayer = 'slide' | 'media' | 'video' | 'announcements' | 'props' | 'messages' | 'audio' | 'all';
 
 export type TransportCommand = { type: 'play' } | { type: 'pause' } | { type: 'toggle' } | { type: 'restart' } | { type: 'seek'; time: number };
 
@@ -76,6 +76,8 @@ interface AppState {
   jumpToGroupHotkey: (key: string) => boolean;
   triggerMedia: (mediaId: ID) => void;
   triggerAudio: (mediaId: ID) => void;
+  /** Takes a video input (camera) live on the bottom layer. */
+  triggerVideo: (inputId: ID) => void;
   /** Transport for the live video ("media") or audio track. */
   transport: (target: 'media' | 'audio', cmd: TransportCommand) => void;
   /** Records facts read from a media file (not an undoable edit). */
@@ -95,6 +97,8 @@ function emptyLive(doc: Doc): LiveState {
     slide: null,
     announcement: null,
     media: null,
+    video: null,
+    videoInputs: doc.videoInputs,
     audio: null,
     props: [],
     message: null,
@@ -114,12 +118,20 @@ function syncLive(live: LiveState, doc: Doc, before: Doc | null): void {
   live.slideTransition = doc.settings.slideTransition;
   live.mediaTransition = doc.settings.mediaTransition;
   live.stage = doc.settings.stage;
+  live.videoInputs = doc.videoInputs;
   // Routing only changes when screens, looks, themes or the active look do.
   if (
     !before || before.screens !== doc.screens || before.looks !== doc.looks ||
-    before.themes !== doc.themes || before.masks !== doc.masks || before.settings.lookId !== doc.settings.lookId
+    before.themes !== doc.themes || before.masks !== doc.masks || before.stageLayouts !== doc.stageLayouts ||
+    before.settings.lookId !== doc.settings.lookId
   ) {
     live.screens = resolveScreens(doc);
+  }
+  // A live input follows changes to its settings (fit, mirror, device) and goes with its input.
+  if (before && before.videoInputs !== doc.videoInputs && live.video) {
+    const input = doc.videoInputs.find((v) => v.id === live.video!.input.id);
+    if (!input) live.video = null;
+    else if (input !== live.video.input) live.video = { ...live.video, input };
   }
   // Settings changed on an item that is playing (volume, loop, scale…) apply at once.
   if (before && before.media !== doc.media) {
@@ -412,6 +424,12 @@ export const useApp = create<AppState>()(
       });
     },
 
+    triggerVideo: (inputId) => {
+      const input = get().doc.videoInputs.find((v) => v.id === inputId);
+      if (!input) return;
+      set((s) => void (s.live.video = { key: uid(), input }));
+    },
+
     triggerAudio: (mediaId) => {
       const item = get().doc.media.find((m) => m.id === mediaId && m.kind === 'audio');
       if (!item) return;
@@ -465,6 +483,7 @@ export const useApp = create<AppState>()(
         if (layer === 'slide' || layer === 'all') s.live.slide = null;
         if (layer === 'announcements' || layer === 'all') s.live.announcement = null;
         if (layer === 'media' || layer === 'all') s.live.media = null;
+        if (layer === 'video' || layer === 'all') s.live.video = null;
         if (layer === 'audio' || layer === 'all') s.live.audio = null;
         if (layer === 'props' || layer === 'all') s.live.props = [];
         if (layer === 'messages' || layer === 'all') s.live.message = null;
