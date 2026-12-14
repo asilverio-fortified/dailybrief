@@ -155,6 +155,7 @@ export function RemoteApp() {
         <button onClick={() => command({ name: 'clear', layer: 'slide' })}>Slide</button>
         <button onClick={() => command({ name: 'clear', layer: 'media' })}>Media</button>
         <button onClick={() => command({ name: 'clear', layer: 'messages' })}>Message</button>
+        <button onClick={() => command({ name: 'clear', layer: 'announcements' })}>Announce</button>
       </div>
 
       <footer className="remote-nav">

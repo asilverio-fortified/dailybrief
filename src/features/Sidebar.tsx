@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { BookOpen, FileText, GripVertical, Library, ListMusic, Music, Plus, Search } from 'lucide-react';
+import { BookOpen, FileText, GripVertical, Library, ListMusic, Megaphone, Music, Plus, Search } from 'lucide-react';
 import type { ID, Playlist, Presentation } from '../types';
 import { useApp } from '../store/store';
 import { clone, cloneSlide, PALETTE, uid } from '../lib/util';
 import { InlineEdit, useContextMenu, type MenuItem } from './ui';
 
 function categoryIcon(p: Presentation) {
+  if (p.destination === 'announcements') return <Megaphone size={14} />;
   if (p.category === 'song') return <Music size={14} />;
   if (p.category === 'scripture') return <BookOpen size={14} />;
   return <FileText size={14} />;
@@ -34,6 +35,7 @@ export function Sidebar() {
   const doc = useApp((s) => s.doc);
   const ui = useApp((s) => s.ui);
   const liveId = useApp((s) => s.live.slide?.presentationId ?? null);
+  const loopId = useApp((s) => s.live.announcement?.presentationId ?? null);
   const { edit, setUI, openPresentation } = useApp.getState();
   const [openMenu, menuEl] = useContextMenu();
   const [quickAdd, setQuickAdd] = useState('');
@@ -194,7 +196,7 @@ export function Sidebar() {
                 >
                   {categoryIcon(p)}
                   <span className="grow ellipsis">{p.title}</span>
-                  {liveId === p.id && <span className="live-dot" title="Live" />}
+                  {(liveId === p.id || loopId === p.id) && <span className="live-dot" title="Live" />}
                 </button>
               ))}
               {!library.length && <div className="empty-hint">No presentations match.</div>}
@@ -279,7 +281,7 @@ export function Sidebar() {
                     <GripVertical size={12} className="grip" />
                     {categoryIcon(p)}
                     <span className="grow ellipsis">{p.title}</span>
-                    {liveId === p.id && <span className="live-dot" title="Live" />}
+                    {(liveId === p.id || loopId === p.id) && <span className="live-dot" title="Live" />}
                   </button>
                 );
               })}

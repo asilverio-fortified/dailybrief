@@ -19,7 +19,8 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
 ]);
 
-const webPreferences = { preload: PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: true };
+// Timers must keep their time when a window is covered or minimised: loops advance and outputs stay in sync.
+const webPreferences = { preload: PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false };
 
 function appUrl(search = '') {
   return DEV_URL ? `${DEV_URL.replace(/\/$/, '')}/${search}` : `${APP_ORIGIN}/index.html${search}`;

@@ -32,6 +32,29 @@ export function flatten(p: Presentation): FlatSlide[] {
   return out;
 }
 
+/** The two layers a presentation's slides can play on, as keys of the live state. */
+export type SlideLayer = 'slide' | 'announcement';
+
+export function layerOf(p: Pick<Presentation, 'destination'>): SlideLayer {
+  return p.destination === 'announcements' ? 'announcement' : 'slide';
+}
+
+/**
+ * The enabled slide one step from `from` (dir 1 or -1), wrapping round when
+ * `loop` is set. -1 when there is nowhere to go — including a loop whose only
+ * enabled slide is the current one.
+ */
+export function stepIndex(flat: FlatSlide[], from: number, dir: 1 | -1, loop: boolean): number {
+  for (let i = from + dir; i >= 0 && i < flat.length; i += dir) {
+    if (flat[i].slide.enabled) return i;
+  }
+  if (!loop) return -1;
+  for (let i = dir > 0 ? 0 : flat.length - 1; i !== from && i >= 0 && i < flat.length; i += dir) {
+    if (flat[i].slide.enabled) return i;
+  }
+  return -1;
+}
+
 export function findSlide(p: Presentation, slideId: ID): { group: Group; index: number; slide: Slide } | null {
   for (const group of p.groups) {
     const index = group.slides.findIndex((s) => s.id === slideId);

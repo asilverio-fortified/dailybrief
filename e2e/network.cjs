@@ -93,7 +93,7 @@ const PNG = Buffer.from(
   const main = await open(deviceCtx, '/main', 'main');
   const stream = await open(deviceCtx, '/stream?clean', 'stream');
   const stage = await open(deviceCtx, '/stage', 'stage');
-  const text = (p) => p.locator('.output .layer').nth(1).innerText();
+  const text = (p) => p.locator('.output [data-layer="slide"]').innerText();
   check(!!(await until(async () => /Amazing grace/.test(await text(main)))), 'a late-joining output gets the current slide');
   check(!!(await until(() => main.locator('.media-generated').count())), 'main output shows the background');
   check(!!(await until(async () => /Amazing grace/.test(await text(stream)))), 'stream output shows lyrics');
@@ -108,6 +108,21 @@ const PNG = Buffer.from(
   await page.getByLabel('Look', { exact: true }).selectOption({ label: 'Full Screen Everywhere' });
   check(!!(await until(() => stream.locator('.media-generated').count())), 'switching look re-routes network outputs');
   await page.getByLabel('Look', { exact: true }).selectOption({ label: 'Room + Stream Lower Thirds' });
+  // The announcement layer and masks reach other devices like any other layer.
+  const annText = (p) => p.locator('.output [data-layer="announcements"]').innerText();
+  await page.locator('.sidebar .side-row', { hasText: 'Announcements' }).first().click();
+  await cells().first().click();
+  check(!!(await until(async () => /Welcome Lunch/.test(await annText(main)))), 'an announcement reaches the main output on its own layer');
+  check(/I once was lost/.test(await text(main)) && (await annText(stream)).trim() === '', 'lyrics stay underneath, and the stream gets no announcements');
+  check(!!(await until(async () => /Youth Night/.test(await annText(main)), 12000)), 'the loop advances on network outputs by itself');
+  await page.getByRole('button', { name: 'Screens and Looks', exact: true }).click();
+  await page.getByLabel('Main: mask').selectOption({ label: 'Oval' });
+  check(!!(await until(async () => main.evaluate(() => /svg/.test(getComputedStyle(document.querySelector('.layers.masked') ?? document.body).maskImage)))), 'a mask from the look is applied on the network output');
+  await page.getByLabel('Main: mask').selectOption('');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('F7');
+  check(!!(await until(async () => (await annText(main)).trim() === '')), 'clearing announcements reaches the output');
+  await page.locator('.sidebar .side-row', { hasText: 'Amazing Grace' }).first().click();
   const other = await open(deviceCtx, '/nowhere', 'unknown');
   check(!!(await until(() => other.locator('.output-wait', { hasText: 'no screen called' }).count())), 'an unknown screen address explains itself');
   await other.close();

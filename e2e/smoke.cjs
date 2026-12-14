@@ -10,6 +10,7 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const zlib = require('zlib');
 
 const BASE = process.env.STAGELIGHT_URL || 'http://127.0.0.1:5173/';
 const OUT = path.join(__dirname, 'out');
@@ -35,6 +36,51 @@ async function until(fn, timeout = 4000) {
     if (v || Date.now() > end) return v;
     await new Promise((r) => setTimeout(r, 80));
   }
+}
+
+/** The colour a page is showing at one point (first pixel of a tiny screenshot). */
+async function pixel(p, x, y, alpha = false) {
+  const png = await p.screenshot({ clip: { x, y, width: 1, height: 1 }, omitBackground: alpha });
+  const idat = [];
+  for (let off = 8; off < png.length;) {
+    const len = png.readUInt32BE(off);
+    if (png.toString('ascii', off + 4, off + 8) === 'IDAT') idat.push(png.subarray(off + 8, off + 8 + len));
+    off += 12 + len;
+  }
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  return alpha ? [raw[1], raw[2], raw[3], png[25] === 6 ? raw[4] : 255] : [raw[1], raw[2], raw[3]];
+}
+const isBlack = (c) => c[0] < 8 && c[1] < 8 && c[2] < 8;
+const isRed = (c) => c[0] > 240 && c[1] < 16 && c[2] < 16;
+
+/** A solid-colour PNG. (A 1×1 picture stretched over the output rasterises unevenly, so colour checks use a real size.) */
+function solidPng(w, h, [r, g, b]) {
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (buf) => {
+    let c = 0xffffffff;
+    for (const byte of buf) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc(body), body.length + 4);
+    return out;
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(w * 3, Buffer.from([r, g, b]))]);
+  const raw = Buffer.concat(Array.from({ length: h }, () => row));
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
 // 1×1 red PNG
@@ -77,7 +123,7 @@ const PNG = Buffer.from(
   const [audience] = await Promise.all([ctx.waitForEvent('page'), page.locator('.output-btn', { hasText: 'Main' }).click()]);
   watch(audience, 'audience');
   await audience.setViewportSize({ width: 1280, height: 720 });
-  const audText = () => audience.locator('.output .layer').nth(1).innerText();
+  const audText = () => audience.locator('.output [data-layer="slide"]').innerText();
   check(!!(await until(async () => /Amazing grace/.test(await audText()))), 'audience shows the live slide');
   check(!!(await until(() => audience.locator('.media-generated').count())), 'audience shows the media background');
   check(!!(await until(() => page.locator('.output-btn.on', { hasText: 'Main' }).count())), 'toolbar shows the Main output as connected');
@@ -100,7 +146,7 @@ const PNG = Buffer.from(
   const [stream] = await Promise.all([ctx.waitForEvent('page'), page.locator('.output-btn', { hasText: 'Stream' }).click()]);
   watch(stream, 'stream');
   await stream.setViewportSize({ width: 1280, height: 720 });
-  const streamText = () => stream.locator('.output .layer').nth(1).innerText();
+  const streamText = () => stream.locator('.output [data-layer="slide"]').innerText();
   const textTop = (p) => p.evaluate(() => {
     const el = document.querySelector('.output .fade-in .slide-text, .output .layer-item:last-child .slide-text');
     return el ? el.getBoundingClientRect().top / window.innerHeight : -1;
@@ -137,6 +183,7 @@ const PNG = Buffer.from(
   check(/safe thus far/.test(await audText()), 'other screens are unaffected');
   await page.getByLabel('Stream: Slides').check();
   check(!!(await until(async () => /safe thus far/.test(await streamText()))), 'turning it back on restores it');
+  await page.getByRole('tab', { name: 'Screens', exact: true }).click();
   await page.getByRole('button', { name: 'Audience screen' }).click();
   check(!!(await until(() => page.locator('.output-btn', { hasText: 'Screen 3' }).count())), 'a new screen gets its own output button');
   await shot(page, 'screens-and-looks');
@@ -190,7 +237,7 @@ const PNG = Buffer.from(
   check(!!(await until(async () => (await audience.locator('.message-pill').count()) === 0, 3000)), 'F5 clears the message');
   await dockTab('Props');
   await page.locator('.media-cell', { hasText: 'Live Bug' }).click();
-  check(!!(await until(() => audience.locator('.output .layer').nth(2).getByText('LIVE').count())), 'prop shows on its layer');
+  check(!!(await until(() => audience.locator('.output [data-layer="props"]').getByText('LIVE').count())), 'prop shows on its layer');
   await audience.waitForTimeout(400);
   await shot(audience, 'audience-prop');
   await page.keyboard.press('F1');
@@ -376,6 +423,157 @@ const PNG = Buffer.from(
       check(!!(await until(async () => (await voice('audio')) === null)), 'Clear All stops audio too');
       await dockTab('Media');
     }
+  }
+
+  step('Announcement layer');
+  {
+    const annText = (p) => p.locator('.output [data-layer="announcements"]').innerText();
+    const strip = page.locator('.media-transport.announcement');
+    await openItem('Amazing Grace');
+    await cells().nth(1).click();
+    await openItem('Announcements');
+    check((await cells().count()) === 3, 'demo announcement loop has 3 slides');
+    check((await page.getByLabel('Layer', { exact: true }).inputValue()) === 'announcements', 'it is set to play on the announcement layer');
+    await page.getByLabel('Advance', { exact: true }).selectOption('3');
+    await cells().first().click();
+    check(!!(await until(async () => /Welcome Lunch/.test(await annText(audience)))), 'announcement shows on its own layer');
+    check(/I once was lost/.test(await audText()), 'the slide layer keeps its lyrics underneath');
+    await page.getByRole('tab', { name: 'Stream' }).click();
+    check((await page.locator('.preview-stage [data-layer="announcements"]').innerText()).trim() === '' && /I once was lost/.test(await page.locator('.preview-stage [data-layer="slide"]').innerText()), 'the look keeps announcements off the stream');
+    await page.getByRole('tab', { name: 'Main' }).click();
+    check((await strip.count()) === 1 && /1\s*\/ 3/.test(await strip.innerText()), 'operator sees the loop and where it is', await strip.innerText().catch(() => ''));
+    await shot(page, 'operator-announcements');
+    check(!!(await until(async () => /Youth Night/.test(await annText(audience)), 6000)), 'the loop advances by itself');
+    await strip.getByRole('button', { name: 'Hold announcements' }).click();
+    await page.waitForTimeout(3600);
+    check(/Youth Night/.test(await annText(audience)), 'Hold keeps it on the current announcement');
+    await strip.getByRole('button', { name: 'Next announcement' }).click();
+    check(!!(await until(async () => /Serve Day/.test(await annText(audience)))), 'Next moves the loop by hand');
+    await strip.getByRole('button', { name: 'Resume announcements' }).click();
+    check(!!(await until(async () => /Welcome Lunch/.test(await annText(audience)), 6000)), 'after the last one it starts over');
+    await strip.getByRole('button', { name: 'Hold announcements' }).click();
+
+    await page.keyboard.press('ArrowRight');
+    check(!!(await until(async () => /Youth Night/.test(await annText(audience)))) && /I once was lost/.test(await audText()), 'with the loop open, → drives the loop, not the service');
+    await openItem('Amazing Grace');
+    await page.keyboard.press('ArrowRight');
+    check(!!(await until(async () => /taught my heart/.test(await audText()))) && /Youth Night/.test(await annText(audience)), 'with a song open, → drives the service, not the loop');
+
+    await page.keyboard.press('F7');
+    check(!!(await until(async () => (await annText(audience)).trim() === '')) && (await strip.count()) === 0, 'F7 clears the announcement layer');
+    check(/taught my heart/.test(await audText()), 'without touching the slide');
+
+    // A foreground video takes the screen from the loop, then gives it back.
+    const bumper = page.locator('.media-cell', { hasText: 'bumper' });
+    if (await bumper.count()) {
+      await openItem('Announcements');
+      await cells().nth(1).click();
+      await strip.getByRole('button', { name: 'Hold announcements' }).click();
+      await until(async () => /Youth Night/.test(await annText(audience)));
+      await bumper.click();
+      check(!!(await until(async () => (await audience.locator('video.media-fill').count()) === 1 && (await annText(audience)).trim() === '')), 'a foreground video hides the loop while it plays');
+      check(!!(await until(async () => (await audience.locator('video.media-fill').count()) === 0 && /Youth Night/.test(await annText(audience)), 9000)), 'and the loop is back when the video ends');
+      await page.keyboard.press('F7');
+    }
+
+    // A loop made straight from picture files.
+    let pics = null;
+    try {
+      pics = ['blue', 'green'].map((c) => {
+        const f = path.join(OUT, `ann-${c}.png`);
+        execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=${c}:s=320x180`, '-frames:v', '1', f]);
+        return { name: `0${c === 'blue' ? 1 : 2}-${c}.png`, mimeType: 'image/png', buffer: fs.readFileSync(f) };
+      });
+    } catch {
+      console.log('  (ffmpeg not available — skipping the picture loop checks)');
+    }
+    if (pics) {
+      await page.getByRole('button', { name: 'New', exact: true }).click();
+      await page.getByLabel('Title').fill('Lobby Loop');
+      await page.getByLabel('Type', { exact: true }).selectOption('announcements');
+      await page.getByLabel('Pictures to make slides from').setInputFiles(pics);
+      check(!!(await until(async () => (await cells().count()) === 2, 8000)), 'pictures become a presentation, one slide each');
+      check((await page.getByLabel('Layer', { exact: true }).inputValue()) === 'announcements' && (await page.getByLabel('Advance', { exact: true }).inputValue()) === '8', 'made as a self-advancing announcement loop');
+      await cells().first().click();
+      check(!!(await until(() => audience.locator('.output [data-layer="announcements"] img').count())), 'its pictures show on the announcement layer');
+      await page.keyboard.press('F7');
+    }
+    await openItem('Amazing Grace');
+  }
+
+  step('Masks');
+  {
+    const main = (label) => page.getByLabel(`Main: ${label}`);
+    await page.keyboard.press('F1');
+    await dockTab('Media');
+    await page.locator('.media-bin input[type=file]').setInputFiles([{ name: 'card.png', mimeType: 'image/png', buffer: solidPng(320, 180, [255, 0, 0]) }]);
+    await page.locator('.media-cell', { hasText: 'card' }).first().click();
+    check(!!(await until(async () => isRed(await pixel(audience, 8, 8)) && isRed(await pixel(audience, 640, 360)) && isRed(await pixel(audience, 1000, 100)), 8000)), 'unmasked, the picture fills the screen to its corners');
+
+    await page.getByRole('button', { name: 'Screens and Looks', exact: true }).click();
+    await main('mask').selectOption({ label: 'Oval' });
+    check(!!(await until(async () => isBlack(await pixel(audience, 8, 8)))), 'an oval mask hides the corners', String(await pixel(audience, 8, 8)));
+    check(isRed(await pixel(audience, 640, 360)), 'and keeps the middle', String(await pixel(audience, 640, 360)));
+    await shot(page, 'looks');
+    await page.keyboard.press('Escape');
+    await page.getByRole('tab', { name: 'Stream' }).click();
+    check((await page.locator('.preview-stage .layers').count()) === 1 && (await page.locator('.preview-stage .layers.masked').count()) === 0, 'other screens are not masked');
+    await page.getByRole('tab', { name: 'Main' }).click();
+    check((await page.locator('.preview-stage .layers.masked').count()) === 1, 'the operator preview shows the mask');
+    await page.getByLabel('Look', { exact: true }).selectOption({ label: 'Full Screen Everywhere' });
+    check(!!(await until(async () => isRed(await pixel(audience, 8, 8)))), 'the mask belongs to the look: another look, no mask');
+    await page.getByLabel('Look', { exact: true }).selectOption({ label: 'Room + Stream Lower Thirds' });
+    await until(async () => isBlack(await pixel(audience, 8, 8)));
+
+    // Shape a new mask and watch the output follow.
+    await page.getByRole('button', { name: 'Screens and Looks', exact: true }).click();
+    await page.getByRole('tab', { name: 'Masks', exact: true }).click();
+    await page.getByRole('button', { name: 'New mask' }).click();
+    check(/Keeps 1800 × 960/.test(await page.locator('.mask-fields').innerText()), 'a new mask starts as an inset rounded rectangle', await page.locator('.mask-fields').innerText());
+    await page.locator('.mask-insets').first().locator('input').nth(3).fill('960');
+    check(!!(await until(async () => /Keeps 900 × 960/.test(await page.locator('.mask-fields').innerText()))), 'changing an inset changes what is kept');
+    await page.waitForTimeout(300);
+    await shot(page, 'masks');
+    await page.getByRole('tab', { name: 'Looks', exact: true }).click();
+    await main('mask').selectOption({ label: 'Mask 4' });
+    check(!!(await until(async () => isBlack(await pixel(audience, 300, 360)) && isRed(await pixel(audience, 900, 360)))), 'the output is cut where the mask says', `${await pixel(audience, 300, 360)} / ${await pixel(audience, 900, 360)}`);
+    await shot(audience, 'audience-mask');
+    check(isRed(await pixel(audience, 1000, 100)) && isRed(await pixel(audience, 1200, 600)), 'what the mask keeps is untouched');
+    await page.getByRole('tab', { name: 'Masks', exact: true }).click();
+    check(/Keeps 900 × 960/.test(await page.locator('.mask-fields').innerText()), 'the mask being worked on stays selected across tabs');
+    await page.getByLabel('Hide the inside instead of the outside').check();
+    check(!!(await until(async () => isRed(await pixel(audience, 300, 360)) && isBlack(await pixel(audience, 900, 360)))), 'inverting swaps what is hidden');
+
+    // A picture as a mask: its solid half hides the output.
+    let cutout = null;
+    try {
+      const f = path.join(OUT, 'mask-left.png');
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=320x180,format=rgba', '-vf', "geq=r=0:g=0:b=0:a='if(lt(X,W/2),255,0)'", '-frames:v', '1', f]);
+      cutout = fs.readFileSync(f);
+    } catch {
+      console.log('  (ffmpeg not available — skipping the picture mask checks)');
+    }
+    if (cutout) {
+      await page.getByLabel('Hide the inside instead of the outside').uncheck();
+      await page.getByLabel('Mask shape').selectOption('image');
+      await page.getByLabel('Mask picture file').setInputFiles([{ name: 'left-half.png', mimeType: 'image/png', buffer: cutout }]);
+      check(!!(await until(async () => isBlack(await pixel(audience, 300, 360)) && isRed(await pixel(audience, 900, 360)), 8000)), 'a picture mask hides the output where the picture is solid', `${await pixel(audience, 300, 360)} / ${await pixel(audience, 900, 360)}`);
+      await page.getByLabel('Show only where the picture is solid').check();
+      check(!!(await until(async () => isRed(await pixel(audience, 300, 360)) && isBlack(await pixel(audience, 900, 360)))), 'or the other way round');
+    }
+    await page.getByRole('button', { name: 'Delete mask' }).click();
+    check(!!(await until(async () => isRed(await pixel(audience, 300, 360)) && isRed(await pixel(audience, 900, 360)))), 'deleting a mask takes it off the screens that used it');
+    // On a transparent screen a mask cuts the picture out rather than painting over it.
+    await stream2.setViewportSize({ width: 1280, height: 720 });
+    await page.getByRole('tab', { name: 'Looks', exact: true }).click();
+    await page.getByLabel('Stream: Media').check();
+    await page.getByLabel('Stream: mask').selectOption({ label: 'Oval' });
+    const cut = await until(async () => (await pixel(stream2, 8, 8, true))[3] === 0 && (await pixel(stream2, 640, 360, true))[3] === 255, 8000);
+    check(!!cut, 'on a transparent screen the masked area stays see-through', `${await pixel(stream2, 8, 8, true)} / ${await pixel(stream2, 640, 360, true)}`);
+    await page.getByLabel('Stream: mask').selectOption('');
+    await page.getByLabel('Stream: Media').uncheck();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('F1');
   }
 
   step('Import from other programs');

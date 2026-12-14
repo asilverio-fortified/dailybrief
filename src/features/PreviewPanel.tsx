@@ -1,5 +1,7 @@
-import { useState } from 'react';
-import { ChevronLeft, ChevronRight, Send, SlidersHorizontal } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight, Pause, Play, Send, SlidersHorizontal } from 'lucide-react';
+import type { LiveSlide } from '../types';
+import type { SlideLayer } from '../lib/presentation';
 import { useApp } from '../store/store';
 import { FitStage } from '../engine/Stage';
 import { OutputView, StageView } from '../engine/Output';
@@ -21,6 +23,60 @@ function ClearButton({ label, hotkey, active, onClick, all }: {
   );
 }
 
+/** How long until a self-advancing slide moves on. Driven by the clock, so it survives re-renders. */
+function AutoProgress({ auto }: { auto: LiveSlide['auto'] }) {
+  const style = useMemo(
+    () => (auto ? { animationDuration: `${auto.ms}ms`, animationDelay: `${Math.min(0, auto.at - auto.ms - Date.now())}ms` } : undefined),
+    [auto],
+  );
+  return <div className="auto-bar">{auto && <i key={auto.at} style={style} />}</div>;
+}
+
+/** Hold / resume for a layer whose presentation advances by itself. */
+function AutoToggle({ layer, what }: { layer: SlideLayer; what: string }) {
+  const paused = useApp((s) => s.autoPaused[layer]);
+  const { setAutoPaused } = useApp.getState();
+  return (
+    <button
+      className="btn transport-play"
+      title={paused ? 'Resume advancing' : 'Hold on this slide'}
+      aria-label={paused ? `Resume ${what}` : `Hold ${what}`}
+      onClick={() => setAutoPaused(layer, !paused)}
+    >
+      {paused ? <Play size={15} /> : <Pause size={15} />}
+    </button>
+  );
+}
+
+/** What the announcement layer is showing, with its own controls. */
+function AnnouncementStrip() {
+  const cur = useApp((s) => s.live.announcement);
+  const timed = useApp((s) => !!(cur && s.doc.presentations[cur.presentationId]?.advance));
+  const { step } = useApp.getState();
+  if (!cur) return null;
+  return (
+    <div className="media-transport announcement" role="group" aria-label="Announcements">
+      <div className="transport-head">
+        <span className="panel-sub">Announcements</span>
+        <span className="ellipsis">{cur.presentationTitle}</span>
+        <span className="transport-time">{cur.index + 1}<em> / {cur.total}</em></span>
+      </div>
+      {timed && <AutoProgress auto={cur.auto} />}
+      <div className="transport-buttons">
+        <button className="icon-btn" title="Previous announcement" aria-label="Previous announcement" onClick={() => step('announcement', -1)}>
+          <ChevronLeft size={16} />
+        </button>
+        {timed && <AutoToggle layer="announcement" what="announcements" />}
+        <button className="icon-btn" title="Next announcement" aria-label="Next announcement" onClick={() => step('announcement', 1)}>
+          <ChevronRight size={16} />
+        </button>
+        <span className="grow" />
+        <span className="muted ellipsis">{slideText(cur.slide).split('\n')[0]}</span>
+      </div>
+    </div>
+  );
+}
+
 export function PreviewPanel() {
   const live = useApp((s) => s.live);
   const settings = useApp((s) => s.doc.settings);
@@ -32,7 +88,8 @@ export function PreviewPanel() {
   const audience = screens.filter((sc) => sc.kind === 'audience');
   const shown = audience.find((sc) => sc.id === previewId) ?? audience[0];
   const [showStage, setShowStage] = useState(true);
-  const anything = !!(live.slide || live.media || live.props.length || live.message || live.audio);
+  const anything = !!(live.slide || live.announcement || live.media || live.props.length || live.message || live.audio);
+  const slideTimed = useApp((s) => !!(live.slide && s.doc.presentations[live.slide.presentationId]?.advance));
 
   return (
     <aside className="preview-panel">
@@ -48,7 +105,7 @@ export function PreviewPanel() {
         ) : (
           <span>{shown?.name ?? 'Audience'}</span>
         )}
-        {live.slide ? <span className="badge live">LIVE</span> : <span className="badge">CLEAR</span>}
+        {live.slide || live.announcement ? <span className="badge live">LIVE</span> : <span className="badge">CLEAR</span>}
       </div>
       <FitStage className="preview-stage">
         <OutputView key={shown?.id} live={live} screen={shown ? live.screens[shown.id] : undefined} preview />
@@ -77,10 +134,12 @@ export function PreviewPanel() {
         <ClearButton label="Props" hotkey="F4" active={live.props.length > 0} onClick={() => clear('props')} />
         <ClearButton label="Message" hotkey="F5" active={!!live.message} onClick={() => clear('messages')} />
         <ClearButton label="Audio" hotkey="F6" active={!!live.audio} onClick={() => clear('audio')} />
+        <ClearButton label="Announce" hotkey="F7" active={!!live.announcement} onClick={() => clear('announcements')} />
       </div>
 
       <Transport slot="media" />
       <Transport slot="audio" />
+      <AnnouncementStrip />
 
       <div className="transport">
         <button className="btn" onClick={prev} title="Previous slide (←)" aria-label="Previous slide"><ChevronLeft size={18} /></button>
@@ -97,6 +156,12 @@ export function PreviewPanel() {
         </div>
         <button className="btn primary" onClick={next} title="Next slide (→ or Space)" aria-label="Next slide"><ChevronRight size={18} /></button>
       </div>
+      {slideTimed && (
+        <div className="auto-row">
+          <AutoProgress auto={live.slide!.auto} />
+          <AutoToggle layer="slide" what="slides" />
+        </div>
+      )}
 
       <div className="next-up">
         <span className="panel-sub">Next</span>

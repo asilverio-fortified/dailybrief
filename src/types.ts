@@ -96,9 +96,22 @@ export interface Presentation {
   /** null → "Master" order (groups in document order). */
   activeArrangementId: ID | null;
   themeId: ID | null;
+  /**
+   * Which layer the slides play on. Announcements run on their own layer,
+   * above the slides, so a loop can keep going (in the lobby, say) while the
+   * service is driven as usual. Default: slides.
+   */
+  destination?: 'slides' | 'announcements';
+  /** Move to the next slide by itself after this many seconds; `loop` starts over at the end. */
+  advance?: AutoAdvance | null;
   ccli: CcliInfo;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface AutoAdvance {
+  seconds: number;
+  loop: boolean;
 }
 
 export type PlaylistItem =
@@ -196,7 +209,28 @@ export interface PropDef {
   slide: Slide;
 }
 
-export type LayerId = 'media' | 'slide' | 'props' | 'messages';
+export type LayerId = 'media' | 'slide' | 'announcements' | 'props' | 'messages';
+
+/**
+ * Hides part of a screen's output — to fit a round or odd-shaped surface, to
+ * soften the edges, or to keep light off part of the stage. What a mask hides
+ * shows the screen's background (black, or nothing at all on a keyed feed).
+ */
+export interface Mask {
+  id: ID;
+  name: string;
+  shape: 'rect' | 'ellipse' | 'image';
+  /** rect/ellipse: how far the shape sits in from each edge, in output pixels */
+  inset: { top: number; right: number; bottom: number; left: number };
+  /** rect: corner radius in output pixels */
+  radius: number;
+  /** rect/ellipse: width of the soft edge in output pixels */
+  feather: number;
+  /** image: a picture stretched over the output; its solid areas are hidden */
+  mediaId?: ID;
+  /** Swap what is kept and what is hidden. */
+  invert: boolean;
+}
 
 export interface Transition {
   type: 'cut' | 'dissolve';
@@ -219,6 +253,7 @@ export interface ScreenLook {
   layers: Record<LayerId, boolean>;
   /** Restyle slide text with this theme on this screen only (e.g. lower thirds). */
   themeId: ID | null;
+  maskId?: ID | null;
 }
 
 /** A named routing preset: which layers reach which screen, and in what style. */
@@ -254,7 +289,7 @@ export interface Settings {
 }
 
 export interface Doc {
-  version: 2;
+  version: 3;
   presentations: Record<ID, Presentation>;
   playlists: Playlist[];
   themes: Theme[];
@@ -262,6 +297,7 @@ export interface Doc {
   timers: TimerDef[];
   messages: MessageDef[];
   props: PropDef[];
+  masks: Mask[];
   screens: Screen[];
   looks: Look[];
   settings: Settings;
@@ -281,6 +317,8 @@ export interface LiveSlide {
   slide: Slide;
   next: { slide: Slide; groupName: string; groupColor: string } | null;
   copyright: string | null;
+  /** Set while the operator will move on by itself: when (epoch ms), and the full wait. */
+  auto: { at: number; ms: number } | null;
 }
 
 export interface LiveMessage {
@@ -293,6 +331,8 @@ export interface LiveMessage {
 /** Everything an output window needs. Broadcast whenever it changes. */
 export interface LiveState {
   slide: LiveSlide | null;
+  /** The announcement layer: its own slide, independent of `slide`. */
+  announcement: LiveSlide | null;
   media: LiveMedia | null;
   /** Audio bin track. Sound is played by the operator's computer, not by outputs. */
   audio: LiveMedia | null;
@@ -315,6 +355,7 @@ export interface LiveScreen {
   background: Screen['background'];
   layers: Record<LayerId, boolean>;
   theme: Theme | null;
+  mask: Mask | null;
 }
 
 /** What the phone remote needs to drive the open presentation. */

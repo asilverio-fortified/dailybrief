@@ -1,18 +1,19 @@
-import type { Doc, ID, LayerId, LiveScreen, Look, Screen, ScreenLook, Slide, Theme } from '../types';
+import type { Doc, ID, LayerId, LiveScreen, Look, Mask, Screen, ScreenLook, Slide, Theme } from '../types';
 import { STAGE_H } from '../types';
 import { clone, defaultTextStyle, primaryTextElement, uid } from './util';
 
-export const LAYERS: { id: LayerId; label: string }[] = [
+export const LAYERS: { id: LayerId; label: string; short?: string }[] = [
   { id: 'media', label: 'Media' },
   { id: 'slide', label: 'Slides' },
+  { id: 'announcements', label: 'Announcements', short: 'Announce' },
   { id: 'props', label: 'Props' },
   { id: 'messages', label: 'Messages' },
 ];
 
-export const ALL_LAYERS: Record<LayerId, boolean> = { media: true, slide: true, props: true, messages: true };
+export const ALL_LAYERS: Record<LayerId, boolean> = { media: true, slide: true, announcements: true, props: true, messages: true };
 
 export function fullScreenLook(): ScreenLook {
-  return { layers: { ...ALL_LAYERS }, themeId: null };
+  return { layers: { ...ALL_LAYERS }, themeId: null, maskId: null };
 }
 
 export function defaultScreens(): Screen[] {
@@ -32,7 +33,7 @@ export function defaultLooks(themes: Theme[]): Look[] {
       screens: {
         main: fullScreenLook(),
         // The stream keys lyrics over the camera: no backgrounds, lower-third text.
-        stream: { layers: { media: false, slide: true, props: true, messages: true }, themeId: lower },
+        stream: { layers: { media: false, slide: true, announcements: false, props: true, messages: true }, themeId: lower, maskId: null },
       },
     },
     { id: 'look-full', name: 'Full Screen Everywhere', screens: { main: fullScreenLook(), stream: fullScreenLook() } },
@@ -41,7 +42,7 @@ export function defaultLooks(themes: Theme[]): Look[] {
       name: 'Stream Clean (no lyrics)',
       screens: {
         main: fullScreenLook(),
-        stream: { layers: { media: false, slide: false, props: true, messages: false }, themeId: null },
+        stream: { layers: { media: false, slide: false, announcements: false, props: true, messages: false }, themeId: null, maskId: null },
       },
     },
   ];
@@ -57,7 +58,7 @@ export function screenLook(look: Look | undefined, screenId: ID): ScreenLook {
 }
 
 /** Resolves the active look into the per-screen configuration outputs render from. */
-export function resolveScreens(doc: Pick<Doc, 'screens' | 'looks' | 'themes' | 'settings'>): Record<ID, LiveScreen> {
+export function resolveScreens(doc: Pick<Doc, 'screens' | 'looks' | 'themes' | 'masks' | 'settings'>): Record<ID, LiveScreen> {
   const look = doc.looks.find((l) => l.id === doc.settings.lookId) ?? doc.looks[0];
   const out: Record<ID, LiveScreen> = {};
   for (const screen of doc.screens) {
@@ -68,6 +69,7 @@ export function resolveScreens(doc: Pick<Doc, 'screens' | 'looks' | 'themes' | '
       background: screen.background,
       layers: sl.layers,
       theme: (sl.themeId && doc.themes.find((t) => t.id === sl.themeId)) || null,
+      mask: (sl.maskId && doc.masks.find((m) => m.id === sl.maskId)) || null,
     };
   }
   return out;
@@ -120,7 +122,7 @@ export function themedSlide(slide: Slide, theme: Theme): Slide {
 export function migrateDoc(input: unknown): Doc | null {
   const d = input as Record<string, unknown> | null;
   if (!d || typeof d !== 'object' || !d.presentations || !Array.isArray(d.playlists) || !d.settings) return null;
-  if (d.version !== 1 && d.version !== 2) return null;
+  if (d.version !== 1 && d.version !== 2 && d.version !== 3) return null;
   const doc = d as unknown as Doc & { settings: Doc['settings'] & { displays?: { audience: number | null; stage: number | null } } };
 
   if (!Array.isArray(doc.screens) || !doc.screens.length) {
@@ -135,8 +137,29 @@ export function migrateDoc(input: unknown): Doc | null {
   if (!Array.isArray(doc.looks) || !doc.looks.length) doc.looks = defaultLooks(doc.themes ?? []);
   if (!doc.looks.some((l) => l.id === doc.settings.lookId)) doc.settings.lookId = doc.looks[0].id;
   doc.settings.network ??= { enabled: false, port: 4680, remote: false, pin: newPin() };
-  doc.version = 2;
+  // Version 3 added the announcement layer and masks.
+  if (!Array.isArray(doc.masks)) doc.masks = [];
+  for (const look of doc.looks) {
+    for (const sl of Object.values(look.screens)) {
+      sl.layers.announcements ??= true;
+      if (!sl.maskId || !doc.masks.some((m) => m.id === sl.maskId)) sl.maskId = null;
+    }
+  }
+  doc.version = 3;
   return doc;
+}
+
+export function newMask(name: string, patch: Partial<Mask> = {}): Mask {
+  return {
+    id: uid(),
+    name,
+    shape: 'rect',
+    inset: { top: 0, right: 0, bottom: 0, left: 0 },
+    radius: 0,
+    feather: 0,
+    invert: false,
+    ...patch,
+  };
 }
 
 export function newPin(): string {

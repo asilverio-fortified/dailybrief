@@ -180,7 +180,7 @@ export function useRemoteLive(screen: string, network: boolean): { live: LiveSta
 export type RemoteCommand =
   | { name: 'next' }
   | { name: 'prev' }
-  | { name: 'clear'; layer: 'all' | 'slide' | 'media' | 'props' | 'messages' }
+  | { name: 'clear'; layer: 'all' | 'slide' | 'media' | 'props' | 'messages' | 'audio' | 'announcements' }
   | { name: 'goto'; index: number }
   | { name: 'open'; itemId: string }
   | { name: 'stageMessage'; text: string };

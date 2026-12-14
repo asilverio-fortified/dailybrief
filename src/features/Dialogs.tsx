@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import type { Presentation, Theme } from '../types';
+import type { Presentation, Slide, Theme } from '../types';
+import { STAGE_H, STAGE_W } from '../types';
+import { importMediaFile } from '../store/mediaStore';
 import { resetToDemo, useApp } from '../store/store';
 import { parseSong } from '../lib/songParser';
 import { newPresentation, presentationFromSong } from '../lib/presentation';
@@ -31,7 +33,11 @@ export function ImportDialog() {
   const [text, setText] = useState('');
   const [lines, setLines] = useState(2);
   const [themeId, setThemeId] = useState(themes[0]?.id ?? '');
-  const [category, setCategory] = useState<Presentation['category']>('song');
+  // "announcements" is a general presentation that plays as a loop on the announcement layer.
+  const [kind, setKind] = useState<Presentation['category'] | 'announcements'>('song');
+  const category: Presentation['category'] = kind === 'announcements' ? 'general' : kind;
+  const [busy, setBusy] = useState(false);
+  const picsRef = useRef<HTMLInputElement>(null);
   const [addToPlaylist, setAddToPlaylist] = useState(playlistId !== null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -39,6 +45,43 @@ export function ImportDialog() {
   const parsed = useMemo(() => parseSong(text, { linesPerSlide: lines }), [text, lines]);
   const slideCount = parsed.groups.reduce((n, g) => n + g.slides.length, 0);
   const close = () => setUI({ dialog: null });
+
+  const finish = (p: Presentation, view: 'show' | 'edit', before?: (d: Parameters<Parameters<typeof edit>[0]>[0]) => void) => {
+    if (kind === 'announcements') {
+      p.destination = 'announcements';
+      p.advance = { seconds: 8, loop: true };
+    }
+    const itemId = uid();
+    edit((d) => {
+      before?.(d);
+      d.presentations[p.id] = p;
+      if (addToPlaylist && playlistId) {
+        d.playlists.find((pl) => pl.id === playlistId)?.items.push({ id: itemId, type: 'presentation', presentationId: p.id });
+      }
+    });
+    openPresentation(p.id, addToPlaylist && playlistId ? itemId : null);
+    setUI({ dialog: null, view });
+  };
+
+  /** One slide per picture, filling the screen — the usual shape of an announcement loop. */
+  const createFromPictures = async (files: File[]) => {
+    setBusy(true);
+    try {
+      const pictures = files.filter((f) => f.type.startsWith('image/')).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      const items = (await Promise.all(pictures.map(importMediaFile))).filter((m) => !!m);
+      if (!items.length) return;
+      const p = newPresentation(title.trim() || (kind === 'announcements' ? 'Announcements' : 'Pictures'), null, category);
+      const slides: Slide[] = items.map((item) => ({
+        ...makeSlide(null),
+        background: '#000000',
+        elements: [{ id: uid(), type: 'image', name: item.name, x: 0, y: 0, w: STAGE_W, h: STAGE_H, opacity: 1, mediaId: item.id, fit: 'contain' }],
+      }));
+      p.groups = [{ id: uid(), name: kind === 'announcements' ? 'Announcements' : 'Slides', color: '#f97316', slides }];
+      finish(p, 'show', (d) => void d.media.push(...items));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const create = () => {
     let p: Presentation;
@@ -50,15 +93,7 @@ export function ImportDialog() {
       p = newPresentation(title.trim() || 'Untitled', theme, category);
       p.groups = [{ id: uid(), name: category === 'song' ? 'Verse 1' : 'Slides', color: '#3b82f6', slides: [makeSlide('', theme)] }];
     }
-    const itemId = uid();
-    edit((d) => {
-      d.presentations[p.id] = p;
-      if (addToPlaylist && playlistId) {
-        d.playlists.find((pl) => pl.id === playlistId)?.items.push({ id: itemId, type: 'presentation', presentationId: p.id });
-      }
-    });
-    openPresentation(p.id, addToPlaylist && playlistId ? itemId : null);
-    setUI({ dialog: null, view: text.trim() ? 'show' : 'edit' });
+    finish(p, text.trim() ? 'show' : 'edit');
   };
 
   return (
@@ -85,10 +120,11 @@ export function ImportDialog() {
         </label>
         <label className="field">
           <span>Type</span>
-          <select value={category} onChange={(e) => setCategory(e.target.value as Presentation['category'])}>
+          <select aria-label="Type" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
             <option value="song">Song</option>
             <option value="sermon">Sermon</option>
             <option value="general">General</option>
+            <option value="announcements">Announcement loop</option>
           </select>
         </label>
         <label className="field">
@@ -113,6 +149,9 @@ export function ImportDialog() {
           <span>From file</span>
           <div className="row">
             <button className="btn" onClick={() => fileRef.current?.click()}>Open .txt…</button>
+            <button className="btn" disabled={busy} title="One slide per picture" onClick={() => picsRef.current?.click()}>
+              {busy ? 'Adding…' : 'Pictures…'}
+            </button>
             <button className="link-btn" onClick={() => setUI({ dialog: 'importFiles' })}>Import other formats…</button>
           </div>
           <input
@@ -120,12 +159,26 @@ export function ImportDialog() {
             type="file"
             accept=".txt,text/plain"
             hidden
+            aria-label="Text file"
             onChange={async (e) => {
               const file = e.target.files?.[0];
               e.target.value = '';
               if (!file) return;
               setText(await file.text());
               if (!title) setTitle(file.name.replace(/\.[^.]+$/, ''));
+            }}
+          />
+          <input
+            ref={picsRef}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            aria-label="Pictures to make slides from"
+            onChange={(e) => {
+              const files = [...(e.target.files ?? [])];
+              e.target.value = '';
+              void createFromPictures(files);
             }}
           />
         </div>
@@ -372,7 +425,7 @@ const SHORTCUTS: [string, string][] = [
   ['←  ↑', 'Previous slide'],
   ['1–9, C, B, P, T…', 'Jump to a group by its hotkey (shown on the slide)'],
   ['F1', 'Clear all layers'],
-  ['F2 / F3 / F4 / F5 / F6', 'Clear slide / media / props / message / audio'],
+  ['F2 / F3 / F4 / F5 / F6 / F7', 'Clear slide / media / props / message / audio / announcements'],
   ['⌘E', 'Toggle the slide editor'],
   ['⌘B', 'Scripture'],
   ['⌘N', 'New presentation'],

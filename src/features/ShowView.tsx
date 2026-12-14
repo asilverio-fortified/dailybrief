@@ -1,12 +1,64 @@
 import { useState } from 'react';
-import { EyeOff, Plus, X } from 'lucide-react';
+import { EyeOff, Plus, Repeat, X } from 'lucide-react';
 import type { ID, Presentation } from '../types';
 import { useApp } from '../store/store';
 import { ScaledStage } from '../engine/Stage';
 import { SlideView } from '../engine/SlideView';
-import { activeArrangement, addSlide, applyTheme, flatten, nudgeSlide, removeSlide, startGroupAt } from '../lib/presentation';
+import { activeArrangement, addSlide, applyTheme, flatten, layerOf, nudgeSlide, removeSlide, startGroupAt } from '../lib/presentation';
 import { cloneSlide, uid } from '../lib/util';
 import { InlineEdit, useContextMenu } from './ui';
+
+const ADVANCE_SECONDS = [3, 5, 8, 10, 15, 20, 30, 45, 60, 90, 120];
+
+/** Which layer a presentation plays on, and whether it moves on by itself. */
+function PlaybackTools({ p }: { p: Presentation }) {
+  const { setAdvance, setDestination } = useApp.getState();
+  const adv = p.advance ?? null;
+  const choices = adv && !ADVANCE_SECONDS.includes(adv.seconds) ? [...ADVANCE_SECONDS, adv.seconds].sort((a, b) => a - b) : ADVANCE_SECONDS;
+  return (
+    <>
+      <label className="mini-select" title="Announcements play on their own layer, so a loop keeps running while you drive the service">
+        <span>Layer</span>
+        <select
+          aria-label="Layer"
+          value={p.destination ?? 'slides'}
+          onChange={(e) => setDestination(p.id, e.target.value as 'slides' | 'announcements')}
+        >
+          <option value="slides">Slides</option>
+          <option value="announcements">Announcements</option>
+        </select>
+      </label>
+      <label className="mini-select" title="Move to the next slide automatically">
+        <span>Advance</span>
+        <select
+          aria-label="Advance"
+          value={adv?.seconds ?? 0}
+          onChange={(e) => {
+            const seconds = Number(e.target.value);
+            // A loop is what announcements are for; a song should stop at its last slide.
+            setAdvance(p.id, seconds ? { seconds, loop: adv?.loop ?? layerOf(p) === 'announcement' } : null);
+          }}
+        >
+          <option value={0}>By hand</option>
+          {choices.map((s) => (
+            <option key={s} value={s}>Every {s}s</option>
+          ))}
+        </select>
+      </label>
+      {adv && (
+        <button
+          className={`icon-btn ${adv.loop ? 'on' : ''}`}
+          title={adv.loop ? 'Loops — click to stop at the last slide' : 'Stops at the last slide — click to loop'}
+          aria-label="Loop presentation"
+          aria-pressed={adv.loop}
+          onClick={() => setAdvance(p.id, { ...adv, loop: !adv.loop })}
+        >
+          <Repeat size={15} />
+        </button>
+      )}
+    </>
+  );
+}
 
 const GROUP_NAMES = ['Intro', 'Verse 1', 'Verse 2', 'Verse 3', 'Verse 4', 'Pre-Chorus', 'Chorus', 'Bridge', 'Tag', 'Interlude', 'Outro', 'Blank'];
 
@@ -122,7 +174,8 @@ export function ShowView() {
   const themes = useApp((s) => s.doc.themes);
   const thumb = useApp((s) => s.doc.settings.thumbSize);
   const selected = useApp((s) => s.ui.slideId);
-  const liveSlide = useApp((s) => s.live.slide);
+  // The slide this presentation has live, on whichever layer it plays on.
+  const liveSlide = useApp((s) => (p ? s.live[layerOf(p)] : null));
   const { edit, goLive, setUI } = useApp.getState();
   const [openMenu, menuEl] = useContextMenu();
 
@@ -186,6 +239,7 @@ export function ShowView() {
           <span className="muted">{flat.length} slide{flat.length === 1 ? '' : 's'}</span>
         </div>
         <div className="pres-tools">
+          <PlaybackTools p={p} />
           <label className="mini-select">
             <span>Theme</span>
             <select

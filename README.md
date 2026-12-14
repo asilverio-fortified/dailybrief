@@ -30,8 +30,17 @@ content* brings it back.
 - Groups (Verse, Chorus, Bridge…) with colours and one-key hotkeys (`1`–`9`,
   `C`, `B`…) that jump to the next occurrence of that group
 - Arrangements: reorder and repeat groups per song without duplicating slides
-- Layered output — media → slide → props → messages, plus audio — each with
-  its own clear button (`F1` clears all, `F2`–`F6` clear one layer)
+- Layered output — media → slides → announcements → props → messages, plus
+  audio — each with its own clear button (`F1` clears all, `F2`–`F7` clear one
+  layer)
+- Announcement layer: set any presentation's *Layer* to Announcements and it
+  plays above the slides on a layer of its own, so a loop keeps running (in the
+  lobby, or before the service) while the service is driven as usual. Next and
+  Previous follow whichever presentation is open; the loop has its own
+  previous / hold / next in the preview panel
+- Auto-advance: any presentation can move on by itself every few seconds and
+  loop at the end. *New → Announcement loop → Pictures…* builds a loop straight
+  from a folder of graphics, one slide per picture
 - Cut or dissolve transitions for slides and media
 
 **Screens and Looks**
@@ -44,6 +53,12 @@ content* brings it back.
   background. Switch looks live from the preview panel
 - A screen's base can be black, chroma green or truly transparent, so a
   browser source in streaming software keys lyrics straight over the camera
+- Each look also routes the announcement layer per screen and can give a
+  screen a mask
+- Masks: hide part of a screen — rounded corners, an oval, soft edges, a crop,
+  or a picture whose solid areas are hidden (the ProPresenter convention).
+  What a mask hides shows the screen's background, so on a transparent feed it
+  is truly cut out
 - Preview any audience screen from the operator window
 - Output windows stay in sync and reconnect if the operator window reloads;
   the desktop app pins each screen fullscreen to a chosen display
@@ -112,6 +127,8 @@ Keyboard shortcuts are listed in the app (keyboard icon in the toolbar).
 | `src/lib/import/` | Readers for other programs' files (RTF, protobuf, XML, zip) and the import planner |
 | `src/lib/playback.ts` | Playback as `{playing, at, offset}` so every window works out the same position from the clock |
 | `src/features/AudioEngine.tsx` | The only place sound is made: hidden players in the operator window |
+| `src/lib/mask.ts` | Masks as CSS: shape masks become an SVG picture, picture masks use the file |
+| `src/lib/steadyTimer.ts` | Timers that keep their time when the operator window is in the background |
 | `src/lib/looks.ts` | Screens and looks: per-screen routing, theme overrides, document migration |
 | `src/route.ts` | What a window is: operator, an output (`?view=output&screen=…` or `/<screen>`), or the remote |
 | `server/network.cjs` | HTTP + WebSocket server for network outputs (hosted by the desktop app, or run by `npm run serve`) |
@@ -150,8 +167,8 @@ Next (parity):
 - NDI / SDI output with alpha (today the stream feed is a browser source)
 - Planning Center services; import of slide styling and media cues from
   ProPresenter documents
-- Announcement loop layer, masks, audio playlists with crossfades, in/out
-  points on clips
+- Live video input layer, per-slide timings, audio playlists with crossfades,
+  in/out points on clips
 - Stage layout editor, macros, MIDI / OSC / HTTP control
 - Installers and auto-update
 

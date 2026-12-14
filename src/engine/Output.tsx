@@ -5,6 +5,8 @@ import { hasLiveTokens, resolveTokens, timerSeconds, timerText } from '../lib/ti
 import { formatClock, slideText } from '../lib/util';
 import { formatTime, isForeground, positionAt } from '../lib/playback';
 import { ALL_LAYERS, themedSlide } from '../lib/looks';
+import { maskStyle } from '../lib/mask';
+import { useMediaUrl } from '../store/mediaStore';
 import { MediaView, SlideView } from './SlideView';
 import { useNow } from './Stage';
 
@@ -86,17 +88,20 @@ function MessageBanner({ live }: { live: LiveState }) {
   );
 }
 
-const EVERYTHING: Pick<LiveScreen, 'layers' | 'theme' | 'background'> = { layers: ALL_LAYERS, theme: null, background: 'black' };
+export type ScreenFeed = Pick<LiveScreen, 'layers' | 'theme' | 'background'> & { mask?: LiveScreen['mask'] };
+
+const EVERYTHING: ScreenFeed = { layers: ALL_LAYERS, theme: null, background: 'black' };
 
 /**
- * The composited audience output: media → slide → props → messages. `screen`
- * is that screen's routing from the active look: which layers it receives,
- * an optional theme override for slide text, and its base (black, chroma
- * green, or transparent for keying over video).
+ * The composited audience output: media → slide → announcements → props →
+ * messages, with the screen's mask over all of them. `screen` is that screen's
+ * routing from the active look: which layers it receives, an optional theme
+ * override for slide text, a mask, and its base (black, chroma green, or
+ * transparent for keying over video).
  */
 export function OutputView({ live, screen = EVERYTHING, paused = false, preview = false }: {
   live: LiveState;
-  screen?: Pick<LiveScreen, 'layers' | 'theme' | 'background'>;
+  screen?: ScreenFeed;
   paused?: boolean;
   /** Operator preview: draw a checkerboard where the output is transparent. */
   preview?: boolean;
@@ -110,21 +115,26 @@ export function OutputView({ live, screen = EVERYTHING, paused = false, preview 
 
   const media = layers.media ? live.media : null;
   const slide = layers.slide ? live.slide : null;
+  // A foreground video has this screen to itself; the loop returns when it ends.
+  const announcement = layers.announcements && !(media && isForeground(media.item)) ? live.announcement : null;
   const props = layers.props ? live.props : [];
   const message = layers.messages ? live.message : null;
   const propsKey = props.length ? props.map((p) => p.id).join('+') : null;
+  const mask = screen.mask ?? null;
+  const maskImage = useMediaUrl(mask?.shape === 'image' ? mask.mediaId : null);
 
   return (
     <div
       className={`output bg-${screen.background} ${preview && screen.background === 'transparent' ? 'checker-full' : ''}`}
       style={{ width: STAGE_W, height: STAGE_H }}
     >
-      <div className="layer">
+      <div className={`layers ${mask ? 'masked' : ''}`} style={maskStyle(mask, maskImage)}>
+      <div className="layer" data-layer="media">
         <CrossFade k={media?.key ?? null} duration={mediaMs} mode="over">
           {media && <MediaView item={media.item} playback={media.playback} paused={paused} />}
         </CrossFade>
       </div>
-      <div className="layer">
+      <div className="layer" data-layer="slide">
         <CrossFade k={slide?.key ?? null} duration={slideMs}>
           {slide && (
             <>
@@ -134,7 +144,12 @@ export function OutputView({ live, screen = EVERYTHING, paused = false, preview 
           )}
         </CrossFade>
       </div>
-      <div className="layer">
+      <div className="layer" data-layer="announcements">
+        <CrossFade k={announcement?.key ?? null} duration={slideMs}>
+          {announcement && <SlideView slide={announcement.slide} tokens={tokens} />}
+        </CrossFade>
+      </div>
+      <div className="layer" data-layer="props">
         <CrossFade k={propsKey} duration={300}>
           {props.map((p) => (
             <div key={p.id} className="layer-item">
@@ -143,10 +158,11 @@ export function OutputView({ live, screen = EVERYTHING, paused = false, preview 
           ))}
         </CrossFade>
       </div>
-      <div className="layer">
+      <div className="layer" data-layer="messages">
         <CrossFade k={message?.key ?? null} duration={300}>
           {message && <MessageBanner live={live} />}
         </CrossFade>
+      </div>
       </div>
     </div>
   );

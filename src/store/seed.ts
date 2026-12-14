@@ -5,7 +5,7 @@ import { STAGE_H, STAGE_W } from '../types';
 import { parseSong } from '../lib/songParser';
 import { groupsFromParsed, newPresentation, presentationFromSong } from '../lib/presentation';
 import { defaultTextStyle, makeSlide, makeTextElement, uid } from '../lib/util';
-import { defaultLooks, defaultScreens, newPin } from '../lib/looks';
+import { defaultLooks, defaultScreens, newPin, newMask } from '../lib/looks';
 
 const SONGS: { text: string; author: string }[] = [
   {
@@ -273,6 +273,22 @@ export function seedDoc(): Doc {
   ];
   presentations[welcome.id] = welcome;
 
+  // A loop for the lobby and the minutes before the service: its own layer, advancing by itself.
+  const announcements = newPresentation('Announcements', null, 'general');
+  announcements.destination = 'announcements';
+  announcements.advance = { seconds: 8, loop: true };
+  announcements.groups = [
+    {
+      id: uid(), name: 'Announcements', color: '#f97316',
+      slides: [
+        titleSlide('Welcome Lunch', 'New here? Join us after the service in the hall', 'linear-gradient(135deg, #7c2d12 0%, #1c1917 100%)'),
+        titleSlide('Youth Night', 'Fridays at 7 PM · Games, food and a short message', 'linear-gradient(135deg, #1e3a8a 0%, #0f172a 100%)'),
+        titleSlide('Serve Day', 'Saturday 9 AM · Sign up at the welcome desk', 'linear-gradient(135deg, #14532d 0%, #0c0a09 100%)'),
+      ],
+    },
+  ];
+  presentations[announcements.id] = announcements;
+
   // Sermon notes.
   const sermon = newPresentation('Sermon — Anchored', sermonTheme, 'sermon');
   sermon.groups = groupsFromParsed(
@@ -308,6 +324,7 @@ What God began, He will complete
     items: [
       header('Pre-Service', '#06b6d4'),
       item(welcome.id),
+      item(announcements.id),
       header('Worship', '#3b82f6'),
       item(songIds[0]),
       item(songIds[1]),
@@ -336,7 +353,7 @@ What God began, He will complete
   );
 
   return {
-    version: 2,
+    version: 3,
     presentations,
     playlists: [playlist],
     themes,
@@ -364,6 +381,11 @@ What God began, He will complete
     props: [
       { id: uid(), name: 'Church Name', slide: logo },
       { id: uid(), name: 'Live Bug', slide: live },
+    ],
+    masks: [
+      newMask('Rounded corners', { radius: 70 }),
+      newMask('Soft edges', { feather: 90 }),
+      newMask('Oval', { shape: 'ellipse', feather: 20 }),
     ],
     screens: defaultScreens(),
     looks: defaultLooks(themes),

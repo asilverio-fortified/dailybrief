@@ -7,12 +7,23 @@ import { fullScreenLook, LAYERS, screenLook } from '../lib/looks';
 import { clone, uid } from '../lib/util';
 import { isDesktop, listDisplays, type DisplayInfo } from '../outputs';
 import { InlineEdit, Modal } from './ui';
+import { MasksPanel } from './MasksPanel';
+
+type Tab = 'screens' | 'looks' | 'masks';
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'screens', label: 'Screens' },
+  { id: 'looks', label: 'Looks' },
+  { id: 'masks', label: 'Masks' },
+];
 
 /** Screens (the outputs that exist) and Looks (what each one is fed). */
 export function ScreensDialog() {
   const screens = useApp((s) => s.doc.screens);
   const looks = useApp((s) => s.doc.looks);
   const themes = useApp((s) => s.doc.themes);
+  const masks = useApp((s) => s.doc.masks);
+  const [tab, setTab] = useState<Tab>('looks');
+  const [maskId, setMaskId] = useState<string | null>(null);
   const liveLookId = useApp((s) => s.doc.settings.lookId);
   const net = useNet();
   const { edit, setUI } = useApp.getState();
@@ -53,8 +64,19 @@ export function ScreensDialog() {
     });
 
   return (
-    <Modal title="Screens & Looks" onClose={() => setUI({ dialog: null })} width={860}>
-      <h3 className="form-title">Screens</h3>
+    <Modal title="Screens & Looks" onClose={() => setUI({ dialog: null })} width={1000}>
+      <div className="seg dialog-tabs" role="tablist" aria-label="Screens and looks">
+        {TABS.map((t) => (
+          <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'masks' && <MasksPanel maskId={maskId} onSelect={setMaskId} />}
+
+      {tab === 'screens' && (
+      <>
       <table className="grid-table">
         <thead>
           <tr>
@@ -133,11 +155,15 @@ export function ScreensDialog() {
       {!desktop && !base && (
         <p className="hint">Open a screen from the toolbar and drag its window to the right display. The desktop app can pin each screen to a display.</p>
       )}
+      </>
+      )}
 
-      <h3 className="form-title">Looks</h3>
+      {tab === 'looks' && (
+      <>
       <p className="hint">
-        A look decides which layers reach each audience screen and how slide text is styled there. Switch looks live from the
-        preview panel — for example full-screen lyrics in the room while the stream gets lower thirds without the background.
+        A look decides which layers reach each audience screen, how slide text is styled there, and whether the screen is
+        masked. Switch looks live from the preview panel — full-screen lyrics in the room while the stream gets lower
+        thirds, or announcements looping in the lobby while the room follows the service.
       </p>
       <div className="looks">
         <div className="theme-list">
@@ -190,9 +216,10 @@ export function ScreensDialog() {
               <tr>
                 <th>Screen</th>
                 {LAYERS.map((l) => (
-                  <th key={l.id} className="tick">{l.label}</th>
+                  <th key={l.id} className="tick" title={l.label}>{l.short ?? l.label}</th>
                 ))}
                 <th>Slide text style</th>
+                <th>Mask</th>
               </tr>
             </thead>
             <tbody>
@@ -223,6 +250,22 @@ export function ScreensDialog() {
                         ))}
                       </select>
                     </td>
+                    <td>
+                      <select
+                        value={sl.maskId ?? ''}
+                        aria-label={`${s.name}: mask`}
+                        onChange={(e) => {
+                          patchLook(s.id, (x) => void (x.maskId = e.target.value || null));
+                          // The mask just picked is the one to adjust if the operator opens Masks next.
+                          if (e.target.value) setMaskId(e.target.value);
+                        }}
+                      >
+                        <option value="">None</option>
+                        {masks.map((m) => (
+                          <option key={m.id} value={m.id}>{m.name}</option>
+                        ))}
+                      </select>
+                    </td>
                   </tr>
                 );
               })}
@@ -230,6 +273,8 @@ export function ScreensDialog() {
           </table>
         </div>
       </div>
+      </>
+      )}
     </Modal>
   );
 }

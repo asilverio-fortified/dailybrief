@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useApp, type ClearLayer } from './store/store';
+import type { SlideLayer } from './lib/presentation';
+import { steadyTimeout } from './lib/steadyTimer';
 import { startBroadcast } from './store/sync';
 import { startNetwork } from './store/network';
 import { Toolbar } from './features/Toolbar';
@@ -16,7 +18,7 @@ import { ImportFilesDialog } from './features/ImportFilesDialog';
 import { AudioEngine } from './features/AudioEngine';
 
 const CLEAR_KEYS: Record<string, ClearLayer> = {
-  F1: 'all', F2: 'slide', F3: 'media', F4: 'props', F5: 'messages', F6: 'audio',
+  F1: 'all', F2: 'slide', F3: 'media', F4: 'props', F5: 'messages', F6: 'audio', F7: 'announcements',
 };
 
 function useGlobalShortcuts() {
@@ -95,6 +97,16 @@ function useGlobalShortcuts() {
   }, []);
 }
 
+/** Moves a layer on when its slide's time is up (presentations set to advance by themselves). */
+function useAutoAdvance(layer: SlideLayer) {
+  const key = useApp((s) => s.live[layer]?.key);
+  const at = useApp((s) => s.live[layer]?.auto?.at);
+  useEffect(() => {
+    if (!key || at === undefined) return;
+    return steadyTimeout(() => useApp.getState().autoAdvance(layer, key), Math.max(0, at - Date.now()));
+  }, [layer, key, at]);
+}
+
 /** Keeps the live slide visible in the grid as the operator advances. */
 function useFollowLive() {
   const index = useApp((s) => s.live.slide?.index);
@@ -113,6 +125,8 @@ export function App() {
 
   useGlobalShortcuts();
   useFollowLive();
+  useAutoAdvance('slide');
+  useAutoAdvance('announcement');
   useEffect(() => startBroadcast(setOutputs), []);
   useEffect(() => startNetwork(), []);
 

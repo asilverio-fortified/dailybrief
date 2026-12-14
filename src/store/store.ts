@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
-import type { Doc, ID, LiveState, MessageDef, Presentation, TimerRuntime } from '../types';
-import { copyrightLine, flatten } from '../lib/presentation';
+import type { AutoAdvance, Doc, ID, LiveSlide, LiveState, MessageDef, Presentation, TimerRuntime } from '../types';
+import { copyrightLine, flatten, layerOf, stepIndex, type SlideLayer } from '../lib/presentation';
 import { STOPPED, elapsedMs, fillMessage } from '../lib/timers';
 import { uid } from '../lib/util';
 import { hasEnded, isForeground, isTimed, pause, play, playbackFrom, seek } from '../lib/playback';
@@ -39,7 +39,7 @@ interface LiveContext {
   playlistItemId: ID | null;
 }
 
-export type ClearLayer = 'slide' | 'media' | 'props' | 'messages' | 'audio' | 'all';
+export type ClearLayer = 'slide' | 'media' | 'announcements' | 'props' | 'messages' | 'audio' | 'all';
 
 export type TransportCommand = { type: 'play' } | { type: 'pause' } | { type: 'toggle' } | { type: 'restart' } | { type: 'seek'; time: number };
 
@@ -49,6 +49,8 @@ interface AppState {
   ui: UIState;
   live: LiveState;
   liveContext: LiveContext;
+  /** Auto-advance held by the operator, per slide layer. */
+  autoPaused: Record<SlideLayer, boolean>;
   past: Doc[];
   future: Doc[];
 
@@ -59,9 +61,18 @@ interface AppState {
   setUI: (patch: Partial<UIState>) => void;
   openPresentation: (presentationId: ID, playlistItemId?: ID | null) => void;
 
+  /** Takes a slide live on its presentation's layer (slides or announcements). */
   goLive: (presentationId: ID, index: number) => void;
+  /** Next / Previous follow the open presentation: its announcement loop, or else the service. */
   next: () => void;
   prev: () => void;
+  /** Moves one layer on by hand; wraps round when its presentation loops. */
+  step: (layer: SlideLayer, dir: 1 | -1) => void;
+  /** Called when a slide's time is up. `key` guards against a slide that has since changed. */
+  autoAdvance: (layer: SlideLayer, key: string) => void;
+  setAutoPaused: (layer: SlideLayer, paused: boolean) => void;
+  setAdvance: (presentationId: ID, advance: AutoAdvance | null) => void;
+  setDestination: (presentationId: ID, destination: 'slides' | 'announcements') => void;
   jumpToGroupHotkey: (key: string) => boolean;
   triggerMedia: (mediaId: ID) => void;
   triggerAudio: (mediaId: ID) => void;
@@ -82,6 +93,7 @@ interface AppState {
 function emptyLive(doc: Doc): LiveState {
   return {
     slide: null,
+    announcement: null,
     media: null,
     audio: null,
     props: [],
@@ -105,7 +117,7 @@ function syncLive(live: LiveState, doc: Doc, before: Doc | null): void {
   // Routing only changes when screens, looks, themes or the active look do.
   if (
     !before || before.screens !== doc.screens || before.looks !== doc.looks ||
-    before.themes !== doc.themes || before.settings.lookId !== doc.settings.lookId
+    before.themes !== doc.themes || before.masks !== doc.masks || before.settings.lookId !== doc.settings.lookId
   ) {
     live.screens = resolveScreens(doc);
   }
@@ -117,6 +129,15 @@ function syncLive(live: LiveState, doc: Doc, before: Doc | null): void {
       if (cur && item && item !== cur.item) live[slot] = { ...cur, item };
     }
   }
+}
+
+/** When a slide should move on by itself, or null if it should wait for the operator. */
+function armed(p: Presentation, index: number, paused: boolean, now: number): LiveSlide['auto'] {
+  const adv = p.advance;
+  if (!adv || paused || !(adv.seconds > 0)) return null;
+  if (stepIndex(flatten(p), index, 1, adv.loop) < 0) return null;
+  const ms = Math.max(1, adv.seconds) * 1000;
+  return { at: now + ms, ms };
 }
 
 let lastEdit = { key: '', at: 0 };
@@ -141,6 +162,7 @@ export const useApp = create<AppState>()(
     },
     live: emptyLive(initialDoc),
     liveContext: { playlistId: null, playlistItemId: null },
+    autoPaused: { slide: false, announcement: false },
     past: [],
     future: [],
 
@@ -200,9 +222,12 @@ export const useApp = create<AppState>()(
       }),
 
     goLive: (presentationId, index) => {
-      const { doc, ui } = get();
+      const { doc, ui, live, autoPaused } = get();
       const p = doc.presentations[presentationId];
       if (!p) return;
+      const layer = layerOf(p);
+      // A pause belongs to the loop that was paused, not to whatever comes next.
+      const paused = live[layer]?.presentationId === presentationId && autoPaused[layer];
       const flat = flatten(p);
       const entry = flat[index];
       if (!entry) return;
@@ -214,11 +239,12 @@ export const useApp = create<AppState>()(
         }
       }
       const copyright =
-        doc.settings.copyright.enabled && index === 0
+        layer === 'slide' && doc.settings.copyright.enabled && index === 0
           ? copyrightLine(p, doc.settings.copyright.licenseNumber)
           : null;
       set((s) => {
-        s.live.slide = {
+        s.autoPaused[layer] = paused;
+        s.live[layer] = {
           key: uid(),
           presentationId,
           presentationTitle: p.title,
@@ -232,17 +258,20 @@ export const useApp = create<AppState>()(
             ? { slide: nextEntry.slide, groupName: nextEntry.group.name, groupColor: nextEntry.group.color }
             : null,
           copyright,
+          auto: armed(p, index, paused, Date.now()),
         };
-        s.ui.slideId = entry.slide.id;
+        if (ui.presentationId === presentationId) s.ui.slideId = entry.slide.id;
         // Only re-anchor the playlist context when triggering from the open presentation.
-        if (ui.presentationId === presentationId) {
+        if (layer === 'slide' && ui.presentationId === presentationId) {
           s.liveContext = { playlistId: ui.playlistId, playlistItemId: ui.playlistItemId };
         }
       });
     },
 
     next: () => {
-      const { doc, live, ui, liveContext, goLive, openPresentation } = get();
+      const { doc, live, ui, liveContext, goLive, openPresentation, step } = get();
+      const open = ui.presentationId ? doc.presentations[ui.presentationId] : null;
+      if (open && layerOf(open) === 'announcement') return step('announcement', 1);
       // Nothing live yet: start the open presentation.
       if (!live.slide) {
         const p = ui.presentationId ? doc.presentations[ui.presentationId] : null;
@@ -257,6 +286,12 @@ export const useApp = create<AppState>()(
       for (let i = live.slide.index + 1; i < flat.length; i++) {
         if (flat[i].slide.enabled) return goLive(p.id, i);
       }
+      // A looping presentation starts over; leave it by picking something else.
+      if (p.advance?.loop) {
+        const first = stepIndex(flat, live.slide.index, 1, true);
+        if (first >= 0) goLive(p.id, first);
+        return;
+      }
       // End of presentation → continue with the next presentation in the playlist.
       const playlist = doc.playlists.find((pl) => pl.id === liveContext.playlistId);
       if (!playlist) return;
@@ -265,7 +300,8 @@ export const useApp = create<AppState>()(
         const it = playlist.items[i];
         if (it.type !== 'presentation') continue;
         const np = doc.presentations[it.presentationId];
-        if (!np) continue;
+        // The service rolls on past announcement loops: they play on their own layer.
+        if (!np || layerOf(np) !== 'slide') continue;
         const first = flatten(np).findIndex((f) => f.slide.enabled);
         if (first < 0) continue;
         set((s) => void (s.ui.playlistId = playlist.id));
@@ -276,7 +312,9 @@ export const useApp = create<AppState>()(
     },
 
     prev: () => {
-      const { doc, live, goLive } = get();
+      const { doc, live, ui, goLive, step } = get();
+      const open = ui.presentationId ? doc.presentations[ui.presentationId] : null;
+      if (open && layerOf(open) === 'announcement') return step('announcement', -1);
       if (!live.slide) return;
       const p = doc.presentations[live.slide.presentationId];
       if (!p) return;
@@ -284,6 +322,68 @@ export const useApp = create<AppState>()(
       for (let i = Math.min(live.slide.index, flat.length) - 1; i >= 0; i--) {
         if (flat[i].slide.enabled) return goLive(p.id, i);
       }
+    },
+
+    step: (layer, dir) => {
+      const { doc, live, ui, goLive } = get();
+      const cur = live[layer];
+      if (!cur) {
+        // Nothing on this layer yet: start the open presentation if it belongs here.
+        const open = ui.presentationId ? doc.presentations[ui.presentationId] : null;
+        if (dir < 0 || !open || layerOf(open) !== layer) return;
+        const first = flatten(open).findIndex((f) => f.slide.enabled);
+        if (first >= 0) goLive(open.id, first);
+        return;
+      }
+      const p = doc.presentations[cur.presentationId];
+      if (!p) return;
+      const i = stepIndex(flatten(p), cur.index, dir, !!p.advance?.loop);
+      if (i >= 0) goLive(p.id, i);
+    },
+
+    autoAdvance: (layer, key) => {
+      const { doc, live, goLive } = get();
+      const cur = live[layer];
+      if (!cur || cur.key !== key || !cur.auto) return;
+      const p = doc.presentations[cur.presentationId];
+      const i = p?.advance ? stepIndex(flatten(p), cur.index, 1, p.advance.loop) : -1;
+      if (p && i >= 0) goLive(p.id, i);
+      else set((s) => void (s.live[layer] && (s.live[layer]!.auto = null)));
+    },
+
+    setAutoPaused: (layer, paused) => {
+      const { doc, live } = get();
+      const cur = live[layer];
+      const p = cur ? doc.presentations[cur.presentationId] : undefined;
+      set((s) => {
+        s.autoPaused[layer] = paused;
+        const l = s.live[layer];
+        // Resuming gives the slide its full time again.
+        if (l) l.auto = p ? armed(p, l.index, paused, Date.now()) : null;
+      });
+    },
+
+    setAdvance: (presentationId, advance) => {
+      get().edit((d) => void (d.presentations[presentationId].advance = advance), `advance-${presentationId}`);
+      const { doc, autoPaused } = get();
+      const p = doc.presentations[presentationId];
+      set((s) => {
+        for (const layer of ['slide', 'announcement'] as const) {
+          const l = s.live[layer];
+          if (l?.presentationId === presentationId) l.auto = armed(p, l.index, autoPaused[layer], Date.now());
+        }
+      });
+    },
+
+    setDestination: (presentationId, destination) => {
+      get().edit((d) => void (d.presentations[presentationId].destination = destination));
+      const layer = layerOf(get().doc.presentations[presentationId]);
+      // Its slide is on the layer it just left: take it off rather than leave it stranded.
+      set((s) => {
+        for (const other of ['slide', 'announcement'] as const) {
+          if (other !== layer && s.live[other]?.presentationId === presentationId) s.live[other] = null;
+        }
+      });
     },
 
     jumpToGroupHotkey: (key) => {
@@ -363,6 +463,7 @@ export const useApp = create<AppState>()(
     clear: (layer) =>
       set((s) => {
         if (layer === 'slide' || layer === 'all') s.live.slide = null;
+        if (layer === 'announcements' || layer === 'all') s.live.announcement = null;
         if (layer === 'media' || layer === 'all') s.live.media = null;
         if (layer === 'audio' || layer === 'all') s.live.audio = null;
         if (layer === 'props' || layer === 'all') s.live.props = [];

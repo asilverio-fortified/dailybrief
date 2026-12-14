@@ -11,7 +11,7 @@ describe('looks', () => {
   it('routes layers and themes per screen from the active look', () => {
     const screens = resolveScreens(doc);
     expect(Object.keys(screens)).toEqual(['main', 'stream', 'stage']);
-    expect(screens.main.layers).toEqual({ media: true, slide: true, props: true, messages: true });
+    expect(screens.main.layers).toEqual({ media: true, slide: true, announcements: true, props: true, messages: true });
     expect(screens.main.theme).toBeNull();
     expect(screens.stream.layers.media).toBe(false);
     expect(screens.stream.theme?.id).toBe('theme-lower');
@@ -29,8 +29,9 @@ describe('looks', () => {
 
   it('gives screens a look does not mention every layer', () => {
     expect(screenLook(defaultLooks(doc.themes)[0], 'brand-new')).toEqual({
-      layers: { media: true, slide: true, props: true, messages: true },
+      layers: { media: true, slide: true, announcements: true, props: true, messages: true },
       themeId: null,
+      maskId: null,
     });
     expect(screenLook(undefined, 'main').themeId).toBeNull();
   });
@@ -76,7 +77,7 @@ describe('migrateDoc', () => {
     v1.settings.displays = { audience: 7, stage: null };
 
     const out = migrateDoc(v1) as Doc;
-    expect(out.version).toBe(2);
+    expect(out.version).toBe(3);
     expect(out.screens.map((s) => s.id)).toEqual(['main', 'stream', 'stage']);
     expect(out.screens[0].display).toBe(7);
     expect(out.looks.length).toBeGreaterThan(0);
@@ -87,6 +88,27 @@ describe('migrateDoc', () => {
     expect('displays' in out.settings).toBe(false);
   });
 
+  it('upgrades a version 2 library: announcements reach every screen, masks start empty', () => {
+    const v2 = JSON.parse(JSON.stringify(seedDoc())) as Record<string, any>;
+    v2.version = 2;
+    delete v2.masks;
+    for (const look of v2.looks) {
+      for (const sl of Object.values<any>(look.screens)) {
+        delete sl.layers.announcements;
+        delete sl.maskId;
+      }
+    }
+    v2.looks[0].screens.main.maskId = 'gone';
+
+    const out = migrateDoc(v2) as Doc;
+    expect(out.version).toBe(3);
+    expect(out.masks).toEqual([]);
+    expect(out.looks[0].screens.stream.layers.announcements).toBe(true);
+    expect(out.looks[0].screens.stream.layers.media).toBe(false);
+    expect(out.looks[0].screens.main.maskId).toBeNull();
+    expect(resolveScreens(out).main.mask).toBeNull();
+  });
+
   it('leaves a current library alone and rejects other data', () => {
     const doc = seedDoc();
     const pin = doc.settings.network.pin;
@@ -94,7 +116,7 @@ describe('migrateDoc', () => {
     expect(out.settings.network.pin).toBe(pin);
     expect(out.screens).toEqual(defaultScreens());
     expect(migrateDoc(null)).toBeNull();
-    expect(migrateDoc({ version: 3, presentations: {}, playlists: [], settings: {} })).toBeNull();
+    expect(migrateDoc({ version: 99, presentations: {}, playlists: [], settings: {} })).toBeNull();
     expect(migrateDoc({ hello: 'world' })).toBeNull();
   });
 
