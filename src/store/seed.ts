@@ -394,7 +394,7 @@ What God began, He will complete
   ];
 
   return {
-    version: 5,
+    version: 6,
     presentations,
     playlists: [playlist],
     themes,
@@ -426,6 +426,7 @@ What God began, He will complete
     videoInputs: [],
     stageLayouts,
     macros,
+    audioPlaylists: [],
     screens: defaultScreens(),
     looks: defaultLooks(themes),
     settings: {
@@ -437,6 +438,7 @@ What God began, He will complete
       network: { enabled: false, port: 4680, remote: false, pin: newPin() },
       copyright: { enabled: true, licenseNumber: '' },
       midi: { enabled: false, bindings: [] },
+      audio: { fade: 1.5 },
     },
   };
 }

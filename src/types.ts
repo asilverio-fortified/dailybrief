@@ -80,6 +80,7 @@ export type TimerOp = 'start' | 'pause' | 'reset' | 'restart';
 export type Action =
   | { id: ID; type: 'media'; mediaId: ID }
   | { id: ID; type: 'audio'; mediaId: ID }
+  | { id: ID; type: 'audioPlaylist'; playlistId: ID }
   | { id: ID; type: 'video'; inputId: ID }
   | { id: ID; type: 'clear'; layer: ActionLayer }
   | { id: ID; type: 'timer'; timerId: ID; op: TimerOp }
@@ -219,6 +220,25 @@ export interface MediaItem {
   role?: 'background' | 'foreground';
   /** video/audio that does not loop: clear the layer at the end, or hold the last frame (default clear) */
   endAction?: 'clear' | 'hold';
+  /**
+   * video/audio: play only this part of the file, in seconds from its start.
+   * A loop runs between the two. Absent = from the beginning / to the end.
+   */
+  inPoint?: number;
+  outPoint?: number;
+}
+
+/** An ordered list of audio tracks that plays through by itself. */
+export interface AudioPlaylist {
+  id: ID;
+  name: string;
+  /** Media ids of audio tracks; a track may appear more than once. */
+  trackIds: ID[];
+  shuffle: boolean;
+  /** Start over after the last track. */
+  loop: boolean;
+  /** Seconds each track overlaps the next as one fades into the other (0 = none). */
+  crossfade: number;
 }
 
 /** Where a video or audio item is in time; see lib/playback.ts. */
@@ -234,6 +254,19 @@ export interface LiveMedia {
   key: string;
   item: MediaItem;
   playback: Playback;
+}
+
+/** The live audio track, and the playlist it is part of when there is one. */
+export interface LiveAudio extends LiveMedia {
+  /** Seconds to fade this track in over whatever was playing before it. */
+  fadeIn?: number;
+  playlist?: {
+    id: ID;
+    name: string;
+    /** Track ids in the order they play (shuffled once, when the playlist starts). */
+    order: ID[];
+    index: number;
+  };
 }
 
 export interface TimerDef {
@@ -407,10 +440,14 @@ export interface Settings {
   copyright: { enabled: boolean; licenseNumber: string };
   /** Controllers plugged into the operator's computer. */
   midi: { enabled: boolean; bindings: MidiBinding[] };
+  audio: {
+    /** Seconds audio takes to fade out when stopped, or to cross over when another track is started by hand. */
+    fade: number;
+  };
 }
 
 export interface Doc {
-  version: 5;
+  version: 6;
   presentations: Record<ID, Presentation>;
   playlists: Playlist[];
   themes: Theme[];
@@ -422,6 +459,7 @@ export interface Doc {
   videoInputs: VideoInput[];
   stageLayouts: StageLayout[];
   macros: Macro[];
+  audioPlaylists: AudioPlaylist[];
   screens: Screen[];
   looks: Look[];
   settings: Settings;
@@ -463,7 +501,7 @@ export interface LiveState {
   /** Every input, so a stage layout can show one that is not live. */
   videoInputs: VideoInput[];
   /** Audio bin track. Sound is played by the operator's computer, not by outputs. */
-  audio: LiveMedia | null;
+  audio: LiveAudio | null;
   props: PropDef[];
   message: LiveMessage | null;
   stageMessage: string;

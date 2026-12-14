@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatTime, hasEnded, msUntilEnd, pause, play, playbackFrom, positionAt, seek } from '../playback';
+import { clipEnd, clipLength, clipStart, formatTenths, formatTime, hasEnded, isTrimmed, msUntilEnd, parseTime, pause, play, playbackFrom, positionAt, seek, trimPoints } from '../playback';
 
 const T = 1_000_000;
 
@@ -59,5 +59,72 @@ describe('playback', () => {
     expect(formatTime(3725)).toBe('1:02:05');
     expect(formatTime(-12.2)).toBe('-0:13');
     expect(formatTime(-60)).toBe('-1:00');
+  });
+});
+
+describe('trimmed clips', () => {
+  it('works out the part of the file that plays', () => {
+    expect(clipStart({ duration: 60 })).toBe(0);
+    expect(clipEnd({ duration: 60 })).toBe(60);
+    expect(clipLength({ duration: 60 })).toBe(60);
+    expect(clipLength({})).toBeUndefined();
+    const clip = { duration: 60, inPoint: 10, outPoint: 25 };
+    expect([clipStart(clip), clipEnd(clip), clipLength(clip)]).toEqual([10, 25, 15]);
+    expect(clipLength({ duration: 60, inPoint: 10 })).toBe(50);
+    expect(clipLength({ duration: 60, outPoint: 25 })).toBe(25);
+    // Before the file's length is known, an out point still gives the clip a length.
+    expect(clipLength({ inPoint: 4, outPoint: 9 })).toBe(5);
+    expect(clipLength({ inPoint: 4 })).toBeUndefined();
+  });
+
+  it('ignores points that make no sense for the file', () => {
+    expect(clipEnd({ duration: 60, outPoint: 500 })).toBe(60);
+    expect(clipStart({ duration: 60, inPoint: 500 })).toBeCloseTo(59.95);
+    // An out point at or before the in point is no out point.
+    expect(clipEnd({ duration: 60, inPoint: 30, outPoint: 20 })).toBe(60);
+    expect(clipStart({ duration: 60, inPoint: -5 })).toBe(0);
+  });
+
+  it('knows whether an item is trimmed at all', () => {
+    expect(isTrimmed({ duration: 60 })).toBe(false);
+    expect(isTrimmed({ duration: 60, inPoint: 0, outPoint: 60 })).toBe(false);
+    expect(isTrimmed({ duration: 60, inPoint: 2 })).toBe(true);
+    expect(isTrimmed({ duration: 60, outPoint: 59 })).toBe(true);
+    expect(isTrimmed({ duration: 60, outPoint: 0 })).toBe(false);
+  });
+
+  it('plays, loops and ends within the clip', () => {
+    const clip = { duration: 60, inPoint: 10, outPoint: 25 };
+    const len = clipLength(clip)!;
+    const pb = playbackFrom(T);
+    expect(positionAt(pb, len, false, T + 4000)).toBe(4);
+    expect(hasEnded(pb, len, false, T + 15_000)).toBe(true);
+    expect(msUntilEnd(pb, len, false, T + 5000)).toBe(10_000);
+    expect(positionAt(pb, len, true, T + 17_000)).toBe(2);
+  });
+
+  it('makes typed-in points safe', () => {
+    expect(trimPoints(10, 25, 60)).toEqual({ inPoint: 10, outPoint: 25 });
+    expect(trimPoints(0, 60, 60)).toEqual({});
+    expect(trimPoints(undefined, undefined, 60)).toEqual({});
+    expect(trimPoints(-3, 999, 60)).toEqual({});
+    expect(trimPoints(12.3456, undefined, 60)).toEqual({ inPoint: 12.35 });
+    // The end is kept after the start, and the start inside the file.
+    expect(trimPoints(30, 20, 60)).toEqual({ inPoint: 30, outPoint: 30.2 });
+    expect(trimPoints(100, undefined, 60)).toEqual({ inPoint: 59.8 });
+    expect(trimPoints(5, 9, undefined)).toEqual({ inPoint: 5, outPoint: 9 });
+  });
+
+  it('reads and writes times to the tenth', () => {
+    expect(formatTenths(0)).toBe('0:00.0');
+    expect(formatTenths(65.34)).toBe('1:05.3');
+    expect(formatTenths(59.96)).toBe('1:00.0');
+    expect(parseTime('1:05.3')).toBeCloseTo(65.3);
+    expect(parseTime('65.3')).toBeCloseTo(65.3);
+    expect(parseTime(' 2:00 ')).toBe(120);
+    expect(parseTime('0:07,5')).toBe(7.5);
+    expect(parseTime('abc')).toBeNull();
+    expect(parseTime('')).toBeNull();
+    expect(parseTime('1:2:3')).toBeNull();
   });
 });

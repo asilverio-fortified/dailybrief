@@ -17,6 +17,7 @@ const none = () => null;
 export const ACTION_KINDS: ActionKind[] = [
   { type: 'media', label: 'Media', missing: (d) => (d.media.some((m) => m.kind !== 'audio') ? null : 'Import media first') },
   { type: 'audio', label: 'Audio', missing: (d) => (d.media.some((m) => m.kind === 'audio') ? null : 'Import audio first') },
+  { type: 'audioPlaylist', label: 'Audio playlist', missing: (d) => (d.audioPlaylists.length ? null : 'Make an audio playlist first') },
   { type: 'video', label: 'Video input', missing: (d) => (d.videoInputs.length ? null : 'Add a camera first') },
   { type: 'clear', label: 'Clear', missing: none },
   { type: 'timer', label: 'Timer', missing: (d) => (d.timers.length ? null : 'Add a timer first') },
@@ -59,6 +60,8 @@ export function newAction(type: ActionType, doc: Doc, exclude: { macroId?: strin
       const m = doc.media.find((x) => x.kind === 'audio');
       return m ? { id, type, mediaId: m.id } : null;
     }
+    case 'audioPlaylist':
+      return doc.audioPlaylists[0] ? { id, type, playlistId: doc.audioPlaylists[0].id } : null;
     case 'video':
       return doc.videoInputs[0] ? { id, type, inputId: doc.videoInputs[0].id } : null;
     case 'clear':
@@ -94,6 +97,10 @@ export function describeAction(a: Action, doc: Doc): string | null {
     case 'audio': {
       const name = named(doc.media.filter((m) => m.kind === 'audio'), a.mediaId);
       return name && `Audio: ${name}`;
+    }
+    case 'audioPlaylist': {
+      const name = named(doc.audioPlaylists, a.playlistId);
+      return name && `Audio playlist: ${name}`;
     }
     case 'video': {
       const name = named(doc.videoInputs, a.inputId);

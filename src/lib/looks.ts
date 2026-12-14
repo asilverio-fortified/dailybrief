@@ -127,7 +127,7 @@ export function themedSlide(slide: Slide, theme: Theme): Slide {
 export function migrateDoc(input: unknown): Doc | null {
   const d = input as Record<string, unknown> | null;
   if (!d || typeof d !== 'object' || !d.presentations || !Array.isArray(d.playlists) || !d.settings) return null;
-  if (typeof d.version !== 'number' || d.version < 1 || d.version > 5) return null;
+  if (typeof d.version !== 'number' || d.version < 1 || d.version > 6) return null;
   const doc = d as unknown as Doc & { settings: Doc['settings'] & { displays?: { audience: number | null; stage: number | null } } };
 
   if (!Array.isArray(doc.screens) || !doc.screens.length) {
@@ -172,7 +172,10 @@ export function migrateDoc(input: unknown): Doc | null {
   // Version 5 added actions on slides, macros and controller bindings.
   if (!Array.isArray(doc.macros)) doc.macros = [];
   doc.settings.midi ??= { enabled: false, bindings: [] };
-  doc.version = 5;
+  // Version 6 added audio playlists, fades and trimmed clips.
+  if (!Array.isArray(doc.audioPlaylists)) doc.audioPlaylists = [];
+  doc.settings.audio ??= { fade: 1.5 };
+  doc.version = 6;
   return doc;
 }
 

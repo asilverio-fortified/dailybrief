@@ -655,3 +655,33 @@ body.is-remote #root { height: 100dvh; }
 .remote-macros { display: flex; gap: 8px; flex: none; overflow-x: auto; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
 .remote .remote-macros button { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 14px; font-size: 13px; font-weight: 600; white-space: nowrap; flex: none; }
 .remote-macros i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+
+/* --------------------------------------------- audio playlists, trimming */
+.audio-bin { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px; align-content: start; }
+.audio-lists { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.audio-lists .side-row { width: 100%; }
+.audio-lists .side-row.drop { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.audio-lists .badge { font-size: 9px; padding: 1px 5px; }
+.audio-main { min-width: 0; }
+.playlist-head { display: flex; align-items: center; gap: 10px; padding: 0 2px 4px; flex: none; }
+.playlist-head .btn { flex: none; }
+.playlist-name { font-weight: 600; font-size: 14px; }
+.playlist-head .muted { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.track-num { width: 16px; text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; flex: none; }
+.audio-add { flex: none; }
+.audio-add .action-add { margin: 0; }
+.transport-playlist { display: flex; justify-content: space-between; gap: 10px; font-size: 11.5px; color: var(--muted); margin: -2px 0 2px; }
+.transport-playlist span:last-child { flex: none; font-variant-numeric: tabular-nums; }
+
+.trim-preview { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: var(--radius); object-fit: contain; }
+.trim-bar { position: relative; height: 10px; margin: 14px 0 2px; border-radius: 5px; background: var(--bg-3); overflow: hidden; }
+.trim-keep { position: absolute; top: 0; bottom: 0; background: var(--accent); opacity: .75; }
+.trim-head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; }
+.trim-scrub { width: 100%; }
+.trim-tools { margin-top: 6px; }
+.trim-time { font-variant-numeric: tabular-nums; font-size: 13px; }
+.trim-time em { font-style: normal; color: var(--muted); }
+.trim-points { align-items: flex-end; margin: 14px 0 10px; }
+.trim-field { width: 104px; }
+.trim-field input { font-variant-numeric: tabular-nums; }
+.trim-field output { display: flex; align-items: center; height: 30px; font-variant-numeric: tabular-nums; font-weight: 600; }

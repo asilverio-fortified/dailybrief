@@ -369,6 +369,20 @@ export function SettingsDialog() {
         />
       </div>
 
+      <h3 className="form-title">Audio</h3>
+      <div className="form-grid">
+        <NumberField
+          label="Fade when audio is stopped or changed"
+          suffix="s"
+          min={0}
+          max={15}
+          step={0.5}
+          value={settings.audio.fade}
+          onChange={(v) => edit((d) => void (d.settings.audio.fade = Math.min(15, Math.max(0, v))), 'audio-fade')}
+        />
+        <p className="hint">Stopping music fades it out rather than cutting it, and starting another track crosses over. Playlists set their own crossfade between tracks, in the Audio tab.</p>
+      </div>
+
       <h3 className="form-title">Copyright</h3>
       <div className="form-grid">
         <Toggle

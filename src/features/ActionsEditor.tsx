@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronUp, Clock, Eraser, Image, Layers, LayoutDashboard, MessageSquare, Music, Play, Plus, Send, Shapes, Trash2, Video, X, Zap } from 'lucide-react';
+import { ChevronDown, ChevronUp, Clock, Eraser, Image, Layers, LayoutDashboard, ListMusic, MessageSquare, Music, Play, Plus, Send, Shapes, Trash2, Video, X, Zap } from 'lucide-react';
 import type { Action, ActionType, ID, Slide } from '../types';
 import { useApp } from '../store/store';
 import { ACTION_KINDS, ACTION_LAYERS, LAYER_LABELS, TIMER_OPS, actionMessageFields, cloneActions, describeAction, macroLoops, newAction, newMacro } from '../lib/actions';
@@ -9,6 +9,7 @@ import { InlineEdit, Modal, NumberField, Toggle } from './ui';
 const ICONS: Record<ActionType, typeof Image> = {
   media: Image,
   audio: Music,
+  audioPlaylist: ListMusic,
   video: Video,
   clear: Eraser,
   timer: Clock,
@@ -79,6 +80,9 @@ function ActionRow({ a, index, count, change, source, macroId }: {
         )}
         {a.type === 'audio' && (
           <Pick label="Audio" value={a.mediaId} options={doc.media.filter((m) => m.kind === 'audio')} onChange={(mediaId) => patch({ mediaId })} />
+        )}
+        {a.type === 'audioPlaylist' && (
+          <Pick label="Audio playlist" value={a.playlistId} options={doc.audioPlaylists} onChange={(playlistId) => patch({ playlistId })} />
         )}
         {a.type === 'video' && <Pick label="Video input" value={a.inputId} options={doc.videoInputs} onChange={(inputId) => patch({ inputId })} />}
         {a.type === 'clear' && (

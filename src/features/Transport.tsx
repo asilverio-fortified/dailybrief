@@ -1,18 +1,20 @@
-import { Pause, Play, Repeat, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { Pause, Play, Repeat, RotateCcw, Scissors, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
 import { useApp } from '../store/store';
 import { useNow } from '../engine/Stage';
-import { formatTime, positionAt } from '../lib/playback';
+import { clipLength, formatTime, isTrimmed, positionAt } from '../lib/playback';
 
 /** Play / pause / scrub / volume for the live video or the audio track. */
 export function Transport({ slot }: { slot: 'media' | 'audio' }) {
   const cur = useApp((s) => s.live[slot]);
-  const { transport, edit } = useApp.getState();
+  const playlist = useApp((s) => (slot === 'audio' ? s.live.audio?.playlist : undefined));
+  const { transport, edit, audioStep, setUI } = useApp.getState();
   const timed = !!cur && (cur.item.kind === 'video' || cur.item.kind === 'audio');
   const now = useNow(timed && cur.playback.playing, 200);
   if (!cur || !timed) return null;
 
   const { item, playback } = cur;
-  const duration = item.duration;
+  // Times are those of the clip: the part of the file between its in and out points.
+  const duration = clipLength(item);
   const pos = positionAt(playback, duration, item.loop, playback.playing ? now : playback.at);
   const ended = !item.loop && !!duration && pos >= duration;
   const playing = playback.playing && !ended;
@@ -29,6 +31,12 @@ export function Transport({ slot }: { slot: 'media' | 'audio' }) {
           {duration ? <em> / {formatTime(duration)}</em> : null}
         </span>
       </div>
+      {playlist && (
+        <div className="transport-playlist" title="Playing from an audio playlist">
+          <span className="ellipsis">{playlist.name}</span>
+          <span>{playlist.index + 1} of {playlist.order.length}</span>
+        </div>
+      )}
       <input
         type="range"
         className="scrub"
@@ -41,9 +49,15 @@ export function Transport({ slot }: { slot: 'media' | 'audio' }) {
         onChange={(e) => transport(slot, { type: 'seek', time: Number(e.target.value) })}
       />
       <div className="transport-buttons">
-        <button className="icon-btn" title="Back to the start" aria-label={`Restart ${label.toLowerCase()}`} onClick={() => transport(slot, { type: 'restart' })}>
-          <RotateCcw size={15} />
-        </button>
+        {playlist ? (
+          <button className="icon-btn" title="Previous track (or back to the start of this one)" aria-label="Previous track" onClick={() => audioStep(-1)}>
+            <SkipBack size={15} />
+          </button>
+        ) : (
+          <button className="icon-btn" title="Back to the start" aria-label={`Restart ${label.toLowerCase()}`} onClick={() => transport(slot, { type: 'restart' })}>
+            <RotateCcw size={15} />
+          </button>
+        )}
         <button
           className="btn transport-play"
           title={playing ? 'Pause' : 'Play'}
@@ -52,14 +66,28 @@ export function Transport({ slot }: { slot: 'media' | 'audio' }) {
         >
           {playing ? <Pause size={15} /> : <Play size={15} />}
         </button>
+        {playlist ? (
+          <button className="icon-btn" title="Next track" aria-label="Next track" onClick={() => audioStep(1)}>
+            <SkipForward size={15} />
+          </button>
+        ) : (
+          <button
+            className={`icon-btn ${item.loop ? 'on' : ''}`}
+            title={item.loop ? 'Looping — click to play once' : 'Plays once — click to loop'}
+            aria-label="Loop"
+            aria-pressed={item.loop}
+            onClick={() => patch({ loop: !item.loop })}
+          >
+            <Repeat size={15} />
+          </button>
+        )}
         <button
-          className={`icon-btn ${item.loop ? 'on' : ''}`}
-          title={item.loop ? 'Looping — click to play once' : 'Plays once — click to loop'}
-          aria-label="Loop"
-          aria-pressed={item.loop}
-          onClick={() => patch({ loop: !item.loop })}
+          className={`icon-btn ${isTrimmed(item) ? 'on' : ''}`}
+          title={isTrimmed(item) ? 'Trimmed — click to change its start and end' : 'Trim: play only part of this file'}
+          aria-label={`Trim ${label.toLowerCase()}`}
+          onClick={() => setUI({ dialog: 'trim', mediaId: item.id })}
         >
-          <Repeat size={15} />
+          <Scissors size={15} />
         </button>
         <span className="grow" />
         <button

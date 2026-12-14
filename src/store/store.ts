@@ -5,7 +5,8 @@ import type { Action, AutoAdvance, Doc, ID, LiveSlide, LiveState, MessageDef, Pr
 import { copyrightLine, flatten, layerOf, stepIndex, type SlideLayer } from '../lib/presentation';
 import { STOPPED, elapsedMs, fillMessage } from '../lib/timers';
 import { uid } from '../lib/util';
-import { hasEnded, isForeground, isTimed, pause, play, playbackFrom, seek } from '../lib/playback';
+import { clipLength, hasEnded, isForeground, isTimed, pause, play, playbackFrom, positionAt, seek } from '../lib/playback';
+import { overlapSeconds, playOrder, stepPlaylist } from '../lib/audio';
 import { migrateDoc, resolveScreens } from '../lib/looks';
 import { seedDoc } from './seed';
 
@@ -13,7 +14,7 @@ const DOC_KEY = 'stagelight:doc';
 
 export type View = 'show' | 'edit' | 'reflow' | 'bible';
 export type DockTab = 'media' | 'video' | 'audio' | 'timers' | 'messages' | 'props' | 'macros';
-export type Dialog = null | 'import' | 'importFiles' | 'settings' | 'themes' | 'shortcuts' | 'screens' | 'stage' | 'slideActions' | 'macros' | 'control';
+export type Dialog = null | 'import' | 'importFiles' | 'settings' | 'themes' | 'shortcuts' | 'screens' | 'stage' | 'slideActions' | 'macros' | 'control' | 'trim';
 
 /** What the slide editor is editing: a presentation slide or a prop. */
 export type EditTarget = { kind: 'slide' } | { kind: 'prop'; propId: ID };
@@ -30,6 +31,8 @@ export interface UIState {
   dockTab: DockTab;
   dockOpen: boolean;
   dialog: Dialog;
+  /** The media item a dialog (trim) is about. */
+  mediaId: ID | null;
   search: string;
 }
 
@@ -80,6 +83,14 @@ interface AppState {
   runActions: (actions: Action[], source?: 'slide' | 'macro', depth?: number) => void;
   runMacro: (macroId: ID) => void;
   triggerAudio: (mediaId: ID) => void;
+  /** Starts an audio playlist, from a chosen track or from its beginning. */
+  playAudioPlaylist: (playlistId: ID, trackId?: ID) => void;
+  /**
+   * Moves the playing playlist on (or back). `auto` is the hand-over at the
+   * end of a track: it crosses over as the playlist says, and ends the
+   * playlist after its last track.
+   */
+  audioStep: (dir: 1 | -1, auto?: boolean) => void;
   /** Takes a video input (camera) live on the bottom layer. */
   triggerVideo: (inputId: ID) => void;
   /** Transport for the live video ("media") or audio track. */
@@ -142,8 +153,16 @@ function syncLive(live: LiveState, doc: Doc, before: Doc | null): void {
     for (const slot of ['media', 'audio'] as const) {
       const cur = live[slot];
       const item = cur && doc.media.find((m) => m.id === cur.item.id);
-      if (cur && item && item !== cur.item) live[slot] = { ...cur, item };
+      // A track playing from a playlist plays once: the playlist decides what follows.
+      if (cur && item && item !== cur.item) live[slot] = { ...cur, item: slot === 'audio' && live.audio?.playlist ? { ...item, loop: false } : item };
     }
+  }
+  // A playlist that is renamed keeps its name on the transport; one that is deleted lets its track finish alone.
+  if (before && before.audioPlaylists !== doc.audioPlaylists && live.audio?.playlist) {
+    const ctx = live.audio.playlist;
+    const playlist = doc.audioPlaylists.find((p) => p.id === ctx.id);
+    if (!playlist) live.audio = { ...live.audio, playlist: undefined };
+    else if (playlist.name !== ctx.name) live.audio = { ...live.audio, playlist: { ...ctx, name: playlist.name } };
   }
 }
 
@@ -176,6 +195,7 @@ export const useApp = create<AppState>()(
       dockTab: 'media',
       dockOpen: true,
       dialog: null,
+      mediaId: null,
       search: '',
     },
     live: emptyLive(initialDoc),
@@ -445,6 +465,9 @@ export const useApp = create<AppState>()(
           case 'audio':
             if (!(fromSlide && live.audio?.item.id === a.mediaId)) s.triggerAudio(a.mediaId);
             break;
+          case 'audioPlaylist':
+            if (!(fromSlide && live.audio?.playlist?.id === a.playlistId)) s.playAudioPlaylist(a.playlistId);
+            break;
           case 'video':
             if (!(fromSlide && live.video?.input.id === a.inputId)) s.triggerVideo(a.inputId);
             break;
@@ -514,9 +537,58 @@ export const useApp = create<AppState>()(
     },
 
     triggerAudio: (mediaId) => {
-      const item = get().doc.media.find((m) => m.id === mediaId && m.kind === 'audio');
+      const { doc, live } = get();
+      const item = doc.media.find((m) => m.id === mediaId && m.kind === 'audio');
       if (!item) return;
-      set((s) => void (s.live.audio = { key: uid(), item, playback: playbackFrom(Date.now()) }));
+      // Over something that is sounding, a new track fades in as the old one fades out.
+      const fadeIn = live.audio?.playback.playing ? doc.settings.audio.fade : 0;
+      set((s) => void (s.live.audio = { key: uid(), item, playback: playbackFrom(Date.now()), fadeIn }));
+    },
+
+    playAudioPlaylist: (playlistId, trackId) => {
+      const { doc, live } = get();
+      const playlist = doc.audioPlaylists.find((p) => p.id === playlistId);
+      if (!playlist) return;
+      const order = playOrder(playlist, doc.media, { first: trackId });
+      const index = Math.max(0, trackId ? order.indexOf(trackId) : 0);
+      const item = doc.media.find((m) => m.id === order[index]);
+      if (!item) return;
+      const fadeIn = live.audio?.playback.playing ? doc.settings.audio.fade : 0;
+      set((s) => {
+        s.live.audio = {
+          key: uid(),
+          item: { ...item, loop: false },
+          playback: playbackFrom(Date.now()),
+          fadeIn,
+          playlist: { id: playlist.id, name: playlist.name, order, index },
+        };
+      });
+    },
+
+    audioStep: (dir, auto = false) => {
+      const { doc, live, clear, transport } = get();
+      const cur = live.audio;
+      const ctx = cur?.playlist;
+      if (!cur || !ctx) return;
+      const now = Date.now();
+      // Back, a little way into a track, goes to its start first.
+      if (dir < 0 && positionAt(cur.playback, clipLength(cur.item), false, now) > 3) return transport('audio', { type: 'restart' });
+      const playlist = doc.audioPlaylists.find((p) => p.id === ctx.id);
+      const spot = playlist ? stepPlaylist(ctx, cur.item.id, playlist, doc.media, dir) : null;
+      const item = spot && doc.media.find((m) => m.id === spot.order[spot.index]);
+      if (!playlist || !spot || !item) return clear('audio');
+      const sounding = cur.playback.playing && !hasEnded(cur.playback, clipLength(cur.item), false, now);
+      const fadeIn = !sounding ? 0 : auto ? overlapSeconds(playlist.crossfade, cur.item, item) : doc.settings.audio.fade;
+      set((s) => {
+        s.live.audio = {
+          key: uid(),
+          item: { ...item, loop: false },
+          // Paused stays paused: the next track is lined up, not started.
+          playback: cur.playback.playing ? playbackFrom(now) : { playing: false, at: now, offset: 0 },
+          fadeIn,
+          playlist: { ...ctx, order: spot.order, index: spot.index },
+        };
+      });
     },
 
     transport: (target, cmd) =>
@@ -524,7 +596,9 @@ export const useApp = create<AppState>()(
         const cur = s.live[target];
         if (!cur || !isTimed(cur.item)) return;
         const now = Date.now();
-        const { duration, loop } = cur.item;
+        // Positions count within the clip (the trimmed part of the file).
+        const duration = clipLength(cur.item);
+        const { loop } = cur.item;
         const pb = cur.playback;
         if (cmd.type === 'seek') cur.playback = seek(pb, cmd.time, duration, now);
         else if (cmd.type === 'restart') cur.playback = playbackFrom(now);

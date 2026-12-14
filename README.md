@@ -49,7 +49,7 @@ content* brings it back.
 **Automation**
 - Slide actions: right-click a slide → *Actions and timing…* and it sets
   things off each time it goes live — a background or foreground video, an
-  audio track, a camera, a timer, a prop or message, a look, a stage layout, a
+  audio track or playlist, a camera, a timer, a prop or message, a look, a stage layout, a
   note to the stage, a clear, or a macro. Drag media or audio from the bin onto
   a slide to add it in one move. Slides that share a background do not restart
   it, and a slide never clears itself
@@ -136,6 +136,17 @@ content* brings it back.
   stage display counts down the time left
 - Audio bin: import walk-in music, stingers and tracks; play, pause, scrub and
   loop them independently of the slides (`F6` stops audio)
+- Audio playlists: put tracks in order (or shuffle them) and the list plays
+  through by itself, each track fading into the next over the crossfade you
+  choose, repeating or stopping after the last. Next / previous track on the
+  transport; start a playlist from a macro or a slide. Stopping music fades
+  it out rather than cutting it, and starting another track by hand crosses
+  over (the fade time is in Settings → Audio)
+- In and out points: trim any video or audio track to the part you want
+  (right-click a video → *Trim…*, or the scissors on a track or the
+  transport). Set the points by ear or eye in the preview, or type them. The
+  file is not changed; a loop runs between the points, every screen starts on
+  the in point, and the stage countdown runs to the out point
 - Sound comes from the operator's computer only — send that to the desk.
   Output windows are always silent, so nothing echoes and no screen needs a
   click before it is allowed to play
@@ -227,7 +238,7 @@ addresses it prints.
 ## Tests
 
 ```bash
-npm test             # unit tests (parser, scripture, timers, document ops, looks, actions, MIDI, importers)
+npm test             # unit tests (parser, scripture, timers, playback, audio playlists, document ops, looks, actions, MIDI, importers)
 npm run dev          # then, in another terminal:
 npm run e2e          # drives the operator UI and checks every output window
 npm run e2e:network  # network outputs, media relay, camera over the network, phone remote, control API, server hardening
@@ -245,7 +256,8 @@ Next (parity):
 - NDI / SDI output with alpha (today the stream feed is a browser source)
 - Planning Center services; import of slide styling and media cues from
   ProPresenter documents
-- Audio playlists with crossfades, in/out points on clips
+- Fade in / out on video clips, waveforms in the trim preview, audio ducking
+  under foreground video
 - Video inputs: NDI sources, per-input crop and colour, picture-in-picture
 - OSC control, MIDI out (lighting and sound desk cues), a Companion module
 - Installers and auto-update

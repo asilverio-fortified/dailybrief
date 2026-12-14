@@ -41,6 +41,37 @@ export function seek(pb: Playback, time: number, duration: number | undefined, n
   return { playing: pb.playing, at: now, offset };
 }
 
+// ---------------------------------------------------------------- clips ----
+//
+// An item can be trimmed to part of its file (in and out points). Playback
+// positions are always counted within that part — the "clip" — so everything
+// above works unchanged when it is given the clip's length; only the media
+// element needs to know where in the file the clip starts.
+
+/** Where in the file the clip starts, in seconds. */
+export function clipStart(item: Pick<MediaItem, 'inPoint' | 'duration'>): number {
+  const start = item.inPoint ?? 0;
+  if (!(start > 0)) return 0;
+  return item.duration ? Math.min(start, Math.max(0, item.duration - 0.05)) : start;
+}
+
+/** Where in the file the clip ends; undefined while the file's length is unknown and no out point is set. */
+export function clipEnd(item: Pick<MediaItem, 'inPoint' | 'outPoint' | 'duration'>): number | undefined {
+  const start = clipStart(item);
+  const out = item.outPoint;
+  if (out !== undefined && out > start) return item.duration ? Math.min(out, item.duration) : out;
+  return item.duration;
+}
+
+/** How long the clip plays for, in seconds. */
+export function clipLength(item: Pick<MediaItem, 'inPoint' | 'outPoint' | 'duration'>): number | undefined {
+  const end = clipEnd(item);
+  return end === undefined ? undefined : Math.max(0, end - clipStart(item));
+}
+
+export const isTrimmed = (item: Pick<MediaItem, 'inPoint' | 'outPoint' | 'duration'>): boolean =>
+  clipStart(item) > 0 || (item.outPoint !== undefined && item.outPoint > clipStart(item) && (!item.duration || item.outPoint < item.duration));
+
 /** A video that plays once on top of the room: with sound, without the lyrics. */
 export const isForeground = (item: MediaItem): boolean => item.kind === 'video' && item.role === 'foreground';
 
@@ -54,4 +85,33 @@ export function formatTime(seconds: number): string {
   const m = Math.floor((s % 3600) / 60);
   const sec = String(s % 60).padStart(2, '0');
   return `${neg ? '-' : ''}${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${sec}`;
+}
+
+/** "1:05.3" — to the tenth of a second, for setting in and out points. */
+export function formatTenths(seconds: number): string {
+  const t = Math.max(0, Math.round(seconds * 10));
+  const m = Math.floor(t / 600);
+  return `${m}:${String(Math.floor((t % 600) / 10)).padStart(2, '0')}.${t % 10}`;
+}
+
+/** Reads "1:05.3", "65.3" or "1:05" as seconds; null when it is not a time. */
+export function parseTime(text: string): number | null {
+  const m = /^\s*(?:(\d+):)?(\d+(?:[.,]\d+)?)\s*$/.exec(text);
+  if (!m) return null;
+  const s = Number(m[1] ?? 0) * 60 + Number(m[2].replace(',', '.'));
+  return Number.isFinite(s) ? s : null;
+}
+
+/** In and out points made safe for a file: within it, in order, and absent where they change nothing. */
+export function trimPoints(start: number | undefined, end: number | undefined, duration: number | undefined): { inPoint?: number; outPoint?: number } {
+  const MIN = 0.2;
+  let a = Math.max(0, start ?? 0);
+  let b = end;
+  if (duration) {
+    a = Math.min(a, Math.max(0, duration - MIN));
+    if (b !== undefined && b >= duration - 0.01) b = undefined;
+  }
+  if (b !== undefined && b < a + MIN) b = duration && a + MIN >= duration ? undefined : a + MIN;
+  const round = (n: number) => Math.round(n * 100) / 100;
+  return { ...(a > 0.005 ? { inPoint: round(a) } : {}), ...(b !== undefined ? { outPoint: round(b) } : {}) };
 }

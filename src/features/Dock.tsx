@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Clock, Image, MessageSquare, Music, Pause, Pencil, Play, Plus, Repeat, RotateCcw, Shapes, Square, Trash2, Upload, Video, Zap } from 'lucide-react';
-import type { MediaItem, MessageDef, TimerDef, VideoInput } from '../types';
+import { ChevronDown, ChevronUp, Clock, Image, ListMusic, MessageSquare, Music, Pause, Pencil, Play, Plus, Repeat, RotateCcw, Scissors, Shapes, Shuffle, Square, Trash2, Upload, Video, X, Zap } from 'lucide-react';
+import type { AudioPlaylist, MediaItem, MessageDef, TimerDef, VideoInput } from '../types';
 import { useApp, type DockTab } from '../store/store';
 import { deleteBlob, importMediaFile } from '../store/mediaStore';
 import { cameraError, cameraLabel, camerasAvailable, listCameras, type CameraDevice } from '../store/camera';
@@ -9,7 +9,8 @@ import { ScaledStage, useNow } from '../engine/Stage';
 import { MediaThumb, SlideView } from '../engine/SlideView';
 import { messageFields, timerSeconds, timerText } from '../lib/timers';
 import { makeSlide, makeTextElement, uid } from '../lib/util';
-import { formatTime, isForeground } from '../lib/playback';
+import { clipLength, formatTime, isForeground, isTrimmed } from '../lib/playback';
+import { CROSSFADES, newAudioPlaylist, playlistTracks } from '../lib/audio';
 import { describeAction, MEDIA_DRAG } from '../lib/actions';
 import { InlineEdit, useContextMenu } from './ui';
 
@@ -19,7 +20,7 @@ function MediaBin() {
   const all = useApp((s) => s.doc.media);
   const media = all.filter((m) => m.kind !== 'audio');
   const liveMediaId = useApp((s) => s.live.media?.item.id ?? null);
-  const { edit, triggerMedia, clear } = useApp.getState();
+  const { edit, triggerMedia, clear, setUI } = useApp.getState();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
@@ -106,6 +107,9 @@ function MediaBin() {
                     },
                   ]
                 : []),
+              ...(m.kind === 'video'
+                ? [{ label: isTrimmed(m) ? 'Trim… (trimmed ✓)' : 'Trim…', onClick: () => setUI({ dialog: 'trim', mediaId: m.id }) }]
+                : []),
               { label: '', separator: true },
               {
                 label: 'Delete',
@@ -123,7 +127,7 @@ function MediaBin() {
           <span className="media-name ellipsis">{m.name}</span>
           {m.kind === 'video' && (
             <span className={`media-kind ${isForeground(m) ? 'fg' : ''}`}>
-              {isForeground(m) ? 'FOREGROUND' : 'VIDEO'}{m.duration ? ` ${formatTime(m.duration)}` : ''}
+              {isForeground(m) ? 'FOREGROUND' : 'VIDEO'}{clipLength(m) ? ` ${formatTime(clipLength(m)!)}` : ''}{isTrimmed(m) ? ' ✂' : ''}
             </span>
           )}
         </button>
@@ -264,12 +268,23 @@ function VideoBin() {
 
 function AudioBin() {
   const all = useApp((s) => s.doc.media);
+  const playlists = useApp((s) => s.doc.audioPlaylists);
   const tracks = all.filter((m) => m.kind === 'audio');
   const liveId = useApp((s) => s.live.audio?.item.id ?? null);
-  const { edit, triggerAudio, clear } = useApp.getState();
+  const livePlaylistId = useApp((s) => s.live.audio?.playlist?.id ?? null);
+  const { edit, triggerAudio, playAudioPlaylist, clear, setUI } = useApp.getState();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
+  const [dropOn, setDropOn] = useState<string | null>(null);
+  // null = every track in the library
+  const [listId, setListId] = useState<string | null>(null);
+  const playlist = playlists.find((p) => p.id === listId) ?? null;
+  const mutate = (fn: (p: AudioPlaylist) => void, coalesce?: string) =>
+    edit((d) => {
+      const p = d.audioPlaylists.find((x) => x.id === playlist?.id);
+      if (p) fn(p);
+    }, coalesce);
 
   const importFiles = async (files: FileList | File[]) => {
     setBusy(true);
@@ -277,16 +292,29 @@ function AudioBin() {
       for (const file of Array.from(files)) {
         if (!file.type.startsWith('audio/')) continue;
         const item = await importMediaFile(file);
-        if (item) edit((d) => void d.media.push(item));
+        if (!item) continue;
+        // Imported with a playlist open, tracks go straight into it.
+        edit((d) => {
+          d.media.push(item);
+          d.audioPlaylists.find((x) => x.id === playlist?.id)?.trackIds.push(item.id);
+        });
       }
     } finally {
       setBusy(false);
     }
   };
 
+  const length = (m: MediaItem) => {
+    const s = clipLength(m);
+    return s ? formatTime(s) : '';
+  };
+  const inList = playlist ? playlistTracks(playlist, all) : [];
+  const total = inList.reduce((sum, m) => sum + (clipLength(m) ?? 0), 0);
+  const playingList = !!playlist && livePlaylistId === playlist.id;
+
   return (
     <div
-      className={`dock-body dock-list audio-bin ${over ? 'drag-over' : ''}`}
+      className={`dock-body audio-bin ${over ? 'drag-over' : ''}`}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault();
@@ -300,68 +328,235 @@ function AudioBin() {
         if (e.dataTransfer.files.length) void importFiles(e.dataTransfer.files);
       }}
     >
-      {tracks.map((m) => {
-        const live = liveId === m.id;
-        return (
-          <div
-            key={m.id}
-            className={`timer-row audio-row ${live ? 'running' : ''}`}
-            draggable
-            onDragStart={(e) => {
-              e.dataTransfer.setData(MEDIA_DRAG, m.id);
-              e.dataTransfer.effectAllowed = 'copy';
+      <div className="audio-lists" role="tablist" aria-label="Audio lists" aria-orientation="vertical">
+        <button role="tab" aria-selected={!playlist} className={`side-row ${playlist ? '' : 'active'}`} onClick={() => setListId(null)}>
+          <Music size={14} />
+          <span className="grow ellipsis">All tracks</span>
+          <span className="muted">{tracks.length}</span>
+        </button>
+        {playlists.map((p) => (
+          <button
+            key={p.id}
+            role="tab"
+            aria-selected={playlist?.id === p.id}
+            className={`side-row ${playlist?.id === p.id ? 'active' : ''} ${dropOn === p.id ? 'drop' : ''}`}
+            data-playlist={p.id}
+            onClick={() => setListId(p.id)}
+            onDragOver={(e) => {
+              if (!e.dataTransfer.types.includes(MEDIA_DRAG)) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'copy';
+              setDropOn(p.id);
+            }}
+            onDragLeave={() => setDropOn((x) => (x === p.id ? null : x))}
+            onDrop={(e) => {
+              const id = e.dataTransfer.getData(MEDIA_DRAG);
+              setDropOn(null);
+              if (!id || !tracks.some((t) => t.id === id)) return;
+              e.preventDefault();
+              e.stopPropagation();
+              edit((d) => void d.audioPlaylists.find((x) => x.id === p.id)?.trackIds.push(id));
             }}
           >
+            <ListMusic size={14} />
+            <span className="grow ellipsis">{p.name}</span>
+            {livePlaylistId === p.id ? <span className="badge live">PLAYING</span> : <span className="muted">{playlistTracks(p, all).length}</span>}
+          </button>
+        ))}
+        <button
+          className="btn subtle add-row"
+          aria-label="New audio playlist"
+          onClick={() => {
+            const p = newAudioPlaylist(useApp.getState().doc);
+            edit((d) => void d.audioPlaylists.push(p));
+            setListId(p.id);
+          }}
+        >
+          <Plus size={14} /> New playlist
+        </button>
+      </div>
+
+      <div className="audio-main dock-list">
+        {playlist && (
+          <div className="playlist-head">
             <button
-              className="icon-btn"
-              aria-label={live ? `Stop ${m.name}` : `Play ${m.name}`}
-              title={live ? 'Stop' : 'Play'}
-              onClick={() => (live ? clear('audio') : triggerAudio(m.id))}
+              className={`btn ${playingList ? '' : 'primary'}`}
+              disabled={!inList.length}
+              aria-label={playingList ? `Stop ${playlist.name}` : `Play ${playlist.name}`}
+              onClick={() => (playingList ? clear('audio') : playAudioPlaylist(playlist.id))}
             >
-              {live ? <Square size={14} /> : <Play size={15} />}
+              {playingList ? <Square size={13} /> : <Play size={14} />} {playingList ? 'Stop' : 'Play'}
             </button>
-            <InlineEdit value={m.name} onCommit={(name) => edit((d) => void (d.media.find((x) => x.id === m.id)!.name = name))} />
-            <span className="muted">{m.duration ? formatTime(m.duration) : ''}</span>
+            <InlineEdit className="playlist-name" value={playlist.name} onCommit={(name) => mutate((p) => void (p.name = name))} />
+            <span className="muted">{inList.length} track{inList.length === 1 ? '' : 's'}{total ? ` · ${formatTime(total)}` : ''}</span>
             <span className="grow" />
             <button
-              className={`icon-btn ${m.loop ? 'on' : ''}`}
-              aria-label={`Loop ${m.name}`}
-              aria-pressed={m.loop}
-              title={m.loop ? 'Looping' : 'Plays once'}
-              onClick={() => edit((d) => void (d.media.find((x) => x.id === m.id)!.loop = !m.loop))}
+              className={`icon-btn ${playlist.shuffle ? 'on' : ''}`}
+              aria-label="Shuffle"
+              aria-pressed={playlist.shuffle}
+              title={playlist.shuffle ? 'Shuffled — click to play in order' : 'In order — click to shuffle'}
+              onClick={() => mutate((p) => void (p.shuffle = !p.shuffle))}
+            >
+              <Shuffle size={14} />
+            </button>
+            <button
+              className={`icon-btn ${playlist.loop ? 'on' : ''}`}
+              aria-label="Repeat playlist"
+              aria-pressed={playlist.loop}
+              title={playlist.loop ? 'Starts over after the last track' : 'Stops after the last track'}
+              onClick={() => mutate((p) => void (p.loop = !p.loop))}
             >
               <Repeat size={14} />
             </button>
+            <label className="mini-select" title="How long each track overlaps the next as one fades into the other">
+              <span>Crossfade</span>
+              <select aria-label="Crossfade" value={playlist.crossfade} onChange={(e) => mutate((p) => void (p.crossfade = Number(e.target.value)))}>
+                {(CROSSFADES.includes(playlist.crossfade) ? CROSSFADES : [...CROSSFADES, playlist.crossfade].sort((a, b) => a - b)).map((s) => (
+                  <option key={s} value={s}>{s ? `${s} s` : 'None'}</option>
+                ))}
+              </select>
+            </label>
             <button
               className="icon-btn"
-              aria-label={`Delete ${m.name}`}
+              aria-label={`Delete playlist ${playlist.name}`}
+              title="Delete this playlist (its tracks stay in the library)"
               onClick={() => {
-                if (live) clear('audio');
-                edit((d) => void (d.media = d.media.filter((x) => x.id !== m.id)));
-                void deleteBlob(m.id);
+                edit((d) => void (d.audioPlaylists = d.audioPlaylists.filter((x) => x.id !== playlist.id)));
+                setListId(null);
               }}
             >
               <Trash2 size={14} />
             </button>
           </div>
-        );
-      })}
-      <button className="btn subtle add-row" onClick={() => fileRef.current?.click()} disabled={busy}>
-        <Upload size={14} /> {busy ? 'Importing…' : 'Import audio'}
-      </button>
-      {!tracks.length && <p className="hint">Walk-in music, backing tracks, stingers. Sound plays from this computer; outputs stay silent.</p>}
-      <input
-        ref={fileRef}
-        type="file"
-        accept="audio/*"
-        aria-label="Audio files to import"
-        multiple
-        hidden
-        onChange={(e) => {
-          if (e.target.files?.length) void importFiles(e.target.files);
-          e.target.value = '';
-        }}
-      />
+        )}
+
+        {playlist
+          ? playlist.trackIds.map((id, i) => {
+              const m = tracks.find((t) => t.id === id);
+              if (!m) return null;
+              const live = playingList && liveId === m.id;
+              const move = (by: number) =>
+                mutate((p) => {
+                  const j = i + by;
+                  if (j < 0 || j >= p.trackIds.length) return;
+                  [p.trackIds[i], p.trackIds[j]] = [p.trackIds[j], p.trackIds[i]];
+                });
+              return (
+                <div key={`${id}-${i}`} className={`timer-row audio-row ${live ? 'running' : ''}`} data-track={m.id}>
+                  <button
+                    className="icon-btn"
+                    aria-label={live ? `Stop ${m.name}` : `Play ${playlist.name} from ${m.name}`}
+                    title={live ? 'Stop' : 'Play the playlist from here'}
+                    onClick={() => (live ? clear('audio') : playAudioPlaylist(playlist.id, m.id))}
+                  >
+                    {live ? <Square size={14} /> : <Play size={15} />}
+                  </button>
+                  <span className="track-num muted">{i + 1}</span>
+                  <span className="ellipsis">{m.name}</span>
+                  <span className="muted">{length(m)}</span>
+                  <span className="grow" />
+                  <button className="icon-btn" aria-label={`Move ${m.name} up`} title="Earlier" disabled={i === 0} onClick={() => move(-1)}><ChevronUp size={14} /></button>
+                  <button className="icon-btn" aria-label={`Move ${m.name} down`} title="Later" disabled={i === playlist.trackIds.length - 1} onClick={() => move(1)}><ChevronDown size={14} /></button>
+                  <button className="icon-btn" aria-label={`Remove ${m.name} from the playlist`} title="Remove from this playlist" onClick={() => mutate((p) => void p.trackIds.splice(i, 1))}>
+                    <X size={14} />
+                  </button>
+                </div>
+              );
+            })
+          : tracks.map((m) => {
+              const live = liveId === m.id;
+              return (
+                <div
+                  key={m.id}
+                  className={`timer-row audio-row ${live ? 'running' : ''}`}
+                  data-track={m.id}
+                  draggable
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData(MEDIA_DRAG, m.id);
+                    e.dataTransfer.effectAllowed = 'copy';
+                  }}
+                >
+                  <button
+                    className="icon-btn"
+                    aria-label={live ? `Stop ${m.name}` : `Play ${m.name}`}
+                    title={live ? 'Stop' : 'Play'}
+                    onClick={() => (live ? clear('audio') : triggerAudio(m.id))}
+                  >
+                    {live ? <Square size={14} /> : <Play size={15} />}
+                  </button>
+                  <InlineEdit value={m.name} onCommit={(name) => edit((d) => void (d.media.find((x) => x.id === m.id)!.name = name))} />
+                  <span className="muted">{length(m)}</span>
+                  <span className="grow" />
+                  <button
+                    className={`icon-btn ${isTrimmed(m) ? 'on' : ''}`}
+                    aria-label={`Trim ${m.name}`}
+                    title={isTrimmed(m) ? 'Trimmed — change its start and end' : 'Trim: play only part of this track'}
+                    onClick={() => setUI({ dialog: 'trim', mediaId: m.id })}
+                  >
+                    <Scissors size={14} />
+                  </button>
+                  <button
+                    className={`icon-btn ${m.loop ? 'on' : ''}`}
+                    aria-label={`Loop ${m.name}`}
+                    aria-pressed={m.loop}
+                    title={m.loop ? 'Looping' : 'Plays once'}
+                    onClick={() => edit((d) => void (d.media.find((x) => x.id === m.id)!.loop = !m.loop))}
+                  >
+                    <Repeat size={14} />
+                  </button>
+                  <button
+                    className="icon-btn"
+                    aria-label={`Delete ${m.name}`}
+                    onClick={() => {
+                      if (live) clear('audio');
+                      edit((d) => {
+                        d.media = d.media.filter((x) => x.id !== m.id);
+                        for (const p of d.audioPlaylists) p.trackIds = p.trackIds.filter((id) => id !== m.id);
+                      });
+                      void deleteBlob(m.id);
+                    }}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              );
+            })}
+
+        <div className="row tight audio-add">
+          <button className="btn subtle add-row" onClick={() => fileRef.current?.click()} disabled={busy}>
+            <Upload size={14} /> {busy ? 'Importing…' : playlist ? 'Import into this playlist' : 'Import audio'}
+          </button>
+          {playlist && tracks.length > 0 && (
+            <select
+              className="action-add"
+              aria-label="Add a track to the playlist"
+              value=""
+              onChange={(e) => e.target.value && mutate((p) => void p.trackIds.push(e.target.value))}
+            >
+              <option value="">Add a track from the library…</option>
+              {tracks.map((t) => (
+                <option key={t.id} value={t.id}>{t.name}</option>
+              ))}
+            </select>
+          )}
+        </div>
+        {!playlist && !tracks.length && <p className="hint">Walk-in music, backing tracks, stingers. Sound plays from this computer; outputs stay silent.</p>}
+        {playlist && !inList.length && (
+          <p className="hint">An empty playlist. Import tracks here, add them from the library, or drag them from All tracks onto its name. It then plays through by itself, each track fading into the next.</p>
+        )}
+        <input
+          ref={fileRef}
+          type="file"
+          accept="audio/*"
+          aria-label="Audio files to import"
+          multiple
+          hidden
+          onChange={(e) => {
+            if (e.target.files?.length) void importFiles(e.target.files);
+            e.target.value = '';
+          }}
+        />
+      </div>
     </div>
   );
 }

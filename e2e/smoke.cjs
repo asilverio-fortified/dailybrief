@@ -877,6 +877,188 @@ const PNG = Buffer.from(
     await dockTab('Media');
   }
 
+  step('Audio playlists');
+  {
+    let tones = null;
+    try {
+      tones = [['opener', 330], ['middle', 440], ['closer', 550]].map(([name, hz]) => {
+        const file = path.join(OUT, `${name}.wav`);
+        execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `sine=frequency=${hz}:duration=4`, file]);
+        return { name: `${name}.wav`, mimeType: 'audio/wav', buffer: fs.readFileSync(file) };
+      });
+    } catch {
+      console.log('  (ffmpeg not available — skipping the audio playlist checks)');
+    }
+    if (tones) {
+      /** Every sounding voice: the track, and any on their way out. */
+      const voices = () => page.evaluate(() => [...document.querySelectorAll('.audio-engine audio')]
+        .filter((a) => a.dataset.slot !== 'media')
+        .map((a) => ({ slot: a.dataset.slot, t: a.currentTime, volume: a.volume, paused: a.paused })));
+      const current = async () => (await voices()).find((v) => v.slot === 'audio') ?? null;
+      const tails = async () => (await voices()).filter((v) => v.slot === 'audio-tail');
+      const bar = page.locator('.media-transport.audio');
+      const position = () => bar.locator('.transport-playlist').innerText().then((t) => t.replace(/\s+/g, ' '));
+
+      await dockTab('Audio');
+      await page.getByRole('button', { name: 'New audio playlist' }).click();
+      check((await page.locator('.audio-lists .side-row.active', { hasText: 'Playlist 1' }).count()) === 1, 'a playlist can be made in the Audio tab');
+      await page.getByLabel('Audio files to import').setInputFiles(tones);
+      check(!!(await until(() => page.locator('.audio-main .audio-row').count().then((n) => n === 3), 8000)), 'tracks imported with a playlist open go into it');
+      check(/3 tracks · 0:12/.test(await page.locator('.playlist-head').innerText()), 'it shows how long it runs', await page.locator('.playlist-head').innerText());
+      await page.getByLabel('Crossfade').selectOption('1');
+      await page.getByRole('button', { name: 'Move closer up' }).click();
+      await page.getByRole('button', { name: 'Move closer down' }).click();
+      const names = await page.locator('.audio-main .audio-row').evaluateAll((rows) => rows.map((r) => r.querySelector('.ellipsis').textContent).join(' '));
+      check(names === 'opener middle closer', 'tracks can be reordered', names);
+
+      await page.getByRole('button', { name: 'Play Playlist 1', exact: true }).click();
+      check(!!(await until(async () => { const a = await current(); return a && !a.paused && a.t > 0.2 && a.volume === 1; }, 8000)), 'the playlist starts with its first track, at full level');
+      check(/Playlist 1 1 of 3/.test(await position()) && /opener/.test(await bar.innerText()), 'the transport shows where the playlist is', await position());
+      check((await page.locator('.audio-main .audio-row.running', { hasText: 'opener' }).count()) === 1 && (await page.locator('.audio-lists .badge.live').count()) === 1, 'and the tab marks what is playing');
+
+      // The hand-over: one second before the first track ends, the second starts under it.
+      const cross = await until(async () => {
+        const [out] = await tails();
+        const inn = await current();
+        return out && inn && !out.paused && !inn.paused && out.volume < 0.97 && out.volume > 0.05 && inn.volume > 0.05 && inn.volume < 1 && { out, inn };
+      }, 6000);
+      check(!!cross, 'at the end of a track the next one starts under it and the two cross over', JSON.stringify(await voices()));
+      check(!!cross && cross.out.t > 2.9 && cross.inn.t < 1.1, 'at the right moment: the last second of one, the first of the next', JSON.stringify(cross));
+      check(!!(await until(async () => /2 of 3/.test(await position()))) && /middle/.test(await bar.innerText()), 'the playlist has moved to its second track', await position());
+      check(!!(await until(async () => (await tails()).length === 0 && (await current())?.volume === 1, 3000)), 'and the first track is gone once it has faded', JSON.stringify(await voices()));
+
+      await bar.getByRole('button', { name: 'Next track' }).click();
+      check(!!(await until(async () => /3 of 3/.test(await position()))) && (await tails()).length === 1, 'Next skips on, fading rather than cutting', JSON.stringify(await voices()));
+      await bar.getByRole('button', { name: 'Previous track' }).click();
+      check(!!(await until(async () => /2 of 3/.test(await position()))), 'Previous goes back a track', await position());
+      await bar.getByRole('button', { name: 'Next track' }).click();
+      await until(async () => /3 of 3/.test(await position()));
+
+      // Repeating is on by default: after the last track comes the first again.
+      check(!!(await until(async () => /1 of 3/.test(await position()), 7000)), 'a repeating playlist starts over after its last track', await position());
+      await page.getByRole('button', { name: 'Repeat playlist' }).click();
+      await page.getByRole('button', { name: 'Play Playlist 1 from closer' }).click();
+      check(!!(await until(async () => /3 of 3/.test(await position()))), 'a playlist can be started from any track');
+      check(!!(await until(async () => (await current()) === null && (await page.locator('.media-transport.audio').count()) === 0, 7000)), 'one that does not repeat stops after its last track');
+
+      // Stopping fades out; so does starting something else by hand.
+      await page.getByRole('button', { name: 'Play Playlist 1', exact: true }).click();
+      await until(async () => { const a = await current(); return a && a.t > 0.3; }, 8000);
+      await page.keyboard.press('F6');
+      const fading = await until(async () => { const [out] = await tails(); return (await current()) === null && out && out.volume < 0.95 && out.volume > 0 && out; });
+      check(!!fading, 'stopping the music fades it out instead of cutting it', JSON.stringify(await voices()));
+      check(!!(await until(async () => (await voices()).length === 0, 4000)), 'and then it is silent');
+      await shot(page, 'audio-playlist');
+
+      // A track dragged from the library onto a playlist joins it.
+      await page.locator('.audio-lists .side-row', { hasText: 'All tracks' }).click();
+      check((await page.locator('.audio-main .audio-row').count()) === 4, 'the library lists every track');
+      await page.locator('.audio-row', { hasText: 'walk-in' }).dragTo(page.locator('.audio-lists .side-row', { hasText: 'Playlist 1' }));
+      check(!!(await until(async () => /4/.test(await page.locator('.audio-lists .side-row', { hasText: 'Playlist 1' }).innerText()))), 'a track dragged onto a playlist is added to it');
+
+      // A macro (or a slide) can start a playlist.
+      await dockTab('Macros');
+      await page.locator('.macro-btn.edit').click();
+      const m = page.getByRole('dialog', { name: 'Macros' });
+      await m.locator('.side-row', { hasText: 'Walk-in' }).click();
+      await m.getByLabel('Add action').selectOption('audioPlaylist');
+      check((await m.getByLabel('Audio playlist').inputValue()) !== '', 'a macro can be given an audio playlist');
+      await page.keyboard.press('Escape');
+      await page.locator('.macro-btn', { hasText: 'Walk-in' }).click();
+      check(!!(await until(async () => /Playlist 1/.test(await position()), 5000)), 'and running it starts the music');
+      await page.keyboard.press('F1');
+      await until(async () => (await voices()).length === 0, 4000);
+    }
+  }
+
+  step('In and out points');
+  {
+    const trimmable = (await page.locator('.media-transport').count()) === 0;
+    await dockTab('Audio');
+    await page.locator('.audio-lists .side-row', { hasText: 'All tracks' }).click();
+    const row = page.locator('.audio-row', { hasText: 'walk-in' });
+    if (trimmable && (await row.count())) {
+      const voice = () => page.evaluate(() => {
+        const a = document.querySelector('.audio-engine audio[data-slot="audio"]');
+        return a ? { t: a.currentTime, paused: a.paused } : null;
+      });
+      await row.getByRole('button', { name: 'Trim walk-in' }).click();
+      const d = page.getByRole('dialog', { name: /^Trim/ });
+      await d.getByLabel('Start').fill('1');
+      await d.getByLabel('Start').press('Enter');
+      await d.getByLabel('End').fill('0:02.5');
+      await d.getByLabel('End').press('Enter');
+      check(!!(await until(async () => (await d.getByLabel('Length of the clip').innerText()) === '0:01.5')), 'start and end can be typed in', await d.getByLabel('Length of the clip').innerText());
+      await d.getByLabel('End').fill('0.5');
+      await d.getByLabel('End').press('Enter');
+      check(!!(await until(async () => (await d.getByLabel('End').inputValue()) === '0:01.2')), 'the end is kept after the start', await d.getByLabel('End').inputValue());
+      await d.getByLabel('End').fill('2.5');
+      await d.getByLabel('End').press('Enter');
+      // The preview plays the clip and stops on its end.
+      await d.getByLabel('Position in the file').fill('1');
+      await d.getByRole('button', { name: 'Play preview' }).click();
+      check(!!(await until(async () => (await d.getByLabel('Preview position').innerText()).startsWith('0:02.5') && (await d.getByRole('button', { name: 'Play preview' }).count()) === 1, 5000)), 'the preview stops at the end point', await d.getByLabel('Preview position').innerText());
+      await page.waitForTimeout(200);
+      await shot(page, 'trim-audio');
+      await d.getByRole('button', { name: 'Done' }).click();
+      check(/0:01/.test(await row.innerText()) && (await row.locator('.icon-btn.on[aria-label="Trim walk-in"]').count()) === 1, 'the track shows its trimmed length', await row.innerText());
+
+      // It was set to loop earlier: the loop now runs between the two points.
+      await row.getByRole('button', { name: 'Play walk-in', exact: true }).click();
+      await until(async () => { const a = await voice(); return a && !a.paused; }, 8000);
+      const seen = [];
+      for (let i = 0; i < 16; i++) {
+        const a = await voice();
+        if (a) seen.push(a.t);
+        await page.waitForTimeout(170);
+      }
+      const inside = seen.every((t) => t > 0.9 && t < 2.8);
+      const wrapped = seen.some((t, i) => i > 0 && t < seen[i - 1] - 0.5);
+      check(seen.length > 10 && inside, 'a trimmed track plays only its part of the file', seen.map((t) => t.toFixed(2)).join(' '));
+      check(wrapped, 'and loops back to its start point, not to the start of the file', seen.map((t) => t.toFixed(2)).join(' '));
+      check(/\/ 0:01/.test(await page.locator('.media-transport.audio .transport-time').innerText()), 'the transport counts within the clip');
+      await page.keyboard.press('F6');
+
+      // A video, trimmed: the outputs start on its in point and it ends on its out point.
+      await dockTab('Media');
+      const cell = page.locator('.media-cell', { hasText: 'bumper' });
+      await cell.click({ button: 'right' });
+      await page.locator('.menu-item', { hasText: 'Trim' }).click();
+      const v = page.getByRole('dialog', { name: /^Trim/ });
+      await v.getByLabel('Start').fill('1.5');
+      await v.getByLabel('Start').press('Enter');
+      check(!!(await until(async () => v.locator('video.trim-preview').evaluate((el) => Math.abs(el.currentTime - 1.5) < 0.1))), 'the preview jumps to the new start frame');
+      await v.getByLabel('Position in the file').fill('3');
+      await v.getByRole('button', { name: 'End here' }).click();
+      check(!!(await until(async () => (await v.getByLabel('Length of the clip').innerText()) === '0:01.5')), 'the end can be set from where the preview is', await v.getByLabel('Length of the clip').innerText());
+      await page.waitForTimeout(300);
+      await shot(page, 'trim-video');
+      await v.getByRole('button', { name: 'Done' }).click();
+      check(/0:01 ✂/.test(await cell.innerText()), 'the bin marks a trimmed video', await cell.innerText());
+      await cell.click();
+      const started = Date.now();
+      const first = await until(() => audience.evaluate(() => {
+        const el = document.querySelector('video.media-fill');
+        return el && !el.paused && el.currentTime > 0 ? el.currentTime : null;
+      }), 8000);
+      check(first >= 1.4 && first < 3.05, 'on the output a trimmed video starts at its in point', String(first));
+      check(/-0:0[0-2]/.test(await until(() => stage.locator('.stage-timer.video').innerText().catch(() => ''))), 'the stage counts down to the out point');
+      check(!!(await until(async () => (await audience.locator('video.media-fill').count()) === 0, 6000)), 'and it ends there');
+      const ran = (Date.now() - started) / 1000;
+      check(ran < 3.4, 'after its trimmed length, not the length of the file', `${ran.toFixed(1)} s`);
+
+      await cell.click({ button: 'right' });
+      await page.locator('.menu-item', { hasText: 'Trim' }).click();
+      await v.getByRole('button', { name: 'Whole file' }).click();
+      await v.getByRole('button', { name: 'Done' }).click();
+      check(/0:04/.test(await cell.innerText()) && !/✂/.test(await cell.innerText()), 'Whole file removes the points', await cell.innerText());
+      await page.keyboard.press('F1');
+    } else {
+      console.log('  (no imported audio and video — skipping the trimming checks)');
+    }
+    await dockTab('Media');
+  }
+
   step('Import from other programs');
   {
     // The ProPresenter 7 document used by the unit tests (encoded from the published schema).

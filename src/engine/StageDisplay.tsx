@@ -3,7 +3,7 @@ import type { LiveState, Slide, StageElement, StageLayout } from '../types';
 import { STAGE_H, STAGE_W } from '../types';
 import { hasLiveTokens, resolveTokens, timerSeconds, timerText } from '../lib/timers';
 import { formatClock, slideText } from '../lib/util';
-import { formatTime, isForeground, positionAt } from '../lib/playback';
+import { clipLength, formatTime, isForeground, positionAt } from '../lib/playback';
 import { defaultStageLayouts, stageKind } from '../lib/stage';
 import { OutputView } from './Output';
 import { VideoInputView } from './VideoInput';
@@ -146,9 +146,10 @@ function content(el: StageElement, { live, now, editing }: Ctx): ReactNode {
 
     case 'video': {
       // A video the room is watching: show the platform how long is left.
-      const video = live.media && isForeground(live.media.item) && live.media.item.duration ? live.media : null;
+      const video = live.media && isForeground(live.media.item) && clipLength(live.media.item) ? live.media : null;
       if (!video && !editing) return null;
-      const left = video ? video.item.duration! - positionAt(video.playback, video.item.duration, video.item.loop, now) : 0;
+      const length = video ? clipLength(video.item)! : 0;
+      const left = video ? length - positionAt(video.playback, length, video.item.loop, now) : 0;
       const caption = el.caption !== false;
       return (
         <div className={`stage-timer video ${video && left <= 10 ? 'warn' : ''} ${video ? '' : 'stage-ghost'}`} style={text}>

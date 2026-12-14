@@ -5,6 +5,7 @@ import { hasLiveTokens, resolveTokens, type TokenContext } from '../lib/timers';
 import { useMediaUrl } from '../store/mediaStore';
 import { useFontsVersion, useNow } from './Stage';
 import { useMediaSync } from './mediaSync';
+import { clipEnd, clipStart } from '../lib/playback';
 
 export function textCss(style: TextStyle): CSSProperties {
   return {
@@ -130,7 +131,9 @@ export const SlideView = memo(function SlideView({ slide, tokens, hideElementId 
 /** A video kept on the shared playback position. Pictures never carry sound: the operator's computer plays it. */
 function VideoView({ item, url, playback, paused }: { item: MediaItem; url: string; playback?: Playback; paused: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
-  useMediaSync(ref, playback, { loop: item.loop, hold: paused, src: url });
+  const start = clipStart(item);
+  const end = clipEnd(item);
+  useMediaSync(ref, playback, { loop: item.loop, hold: paused, src: url, start, end });
   return (
     <video
       ref={ref}
@@ -138,7 +141,8 @@ function VideoView({ item, url, playback, paused }: { item: MediaItem; url: stri
       src={url}
       // Without a playback (thumbnails, pickers) the video simply plays.
       autoPlay={!playback && !paused}
-      loop={item.loop}
+      // A trimmed loop is turned round by the sync, at the out point; an untrimmed one by the element, seamlessly.
+      loop={item.loop && start === 0 && (end === undefined || end === item.duration)}
       muted
       playsInline
       style={{ objectFit: item.fit }}
