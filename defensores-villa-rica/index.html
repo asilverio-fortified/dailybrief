@@ -7,299 +7,302 @@
 <meta name="description" content="Iglesia Defensores de la Fe Cristiana en Villa Rica, Bayamón, Puerto Rico. Somos tu familia en la fe desde 1961.">
 <link rel="icon" href="assets/img/icono.png">
 <style>
-/* Layout idea: the look of the church's own "Mi Iglesia" app carried to its
-   public site. A soft off-white ground, white rounded cards that float on a
-   light shadow, deep indigo headings in Figtree, blue pills for actions, and
-   pastel chips for status. One navy panel (Ofrendar) gives the page its dark beat. */
+/* Layout idea: the reference site's structure (full-bleed photo hero, stacked
+   full-width sections led by oversized capitals, ruled rows) on a white
+   ground, set in Figtree with the colours of the church's "Mi Iglesia" app:
+   indigo headings, one blue for actions, navy over the photographs. */
 :root {
-  --bg: #f3f5f9;         /* page ground, as in the app */
-  --card: #ffffff;
+  --bg: #ffffff;
+  --tint: #f3f5f9;       /* alternate bands: the app's page ground */
   --ink: #160e4e;        /* headings: the app's deep indigo */
-  --navy: #011d3f;       /* the logo's navy, for dark panels */
-  --text: #4e546e;       /* body copy */
+  --navy: #011d3f;       /* the logo's navy, over photographs */
+  --text: #4e546e;
   --muted: #7c8195;
-  --blue: #1a4fae;       /* actions */
+  --blue: #1a4fae;       /* actions only */
   --blue-dark: #143f8f;
-  --field: #eff1f6;      /* inputs and quiet fills */
-  --line: #e3e6ee;
-  --green-bg: #e4f3e9; --green-fg: #1c6b3c;
-  --amber-bg: #fcf1d6; --amber-fg: #7a5600;
-  --blue-bg: #e3ebfa;
-  --shadow: 0 1px 2px rgba(22, 14, 78, .04), 0 14px 36px rgba(22, 14, 78, .07);
-  --font: "Figtree", -apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
-  --header-h: 72px;
-  --gutter: clamp(18px, 4vw, 48px);
-  --max: 1200px;
-  --r-lg: 28px;
-  --r-md: 20px;
+  --field: #eff1f6;
+  --line: #e1e5ee;
+  --live: #e5484d;       /* the small "on air" dot */
+  --warn-bg: #fcf1d6;    /* draft markers only */
+  --warn-fg: #7a5600;
+  --font: "Figtree", -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --header-h: 76px;
+  --gutter: clamp(18px, 4vw, 56px);
+  --max: 1240px;
   color-scheme: light;
 }
 @font-face { font-family: "Figtree"; src: url("assets/fonts/figtree-latin.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { scroll-behavior: smooth; scroll-padding-top: calc(var(--header-h) + 12px); }
+html { scroll-behavior: smooth; scroll-padding-top: calc(var(--header-h) + 8px); }
 body { margin: 0; background: var(--bg); color: var(--text); font: 400 17px/1.6 var(--font); -webkit-font-smoothing: antialiased; }
 img { max-width: 100%; height: auto; display: block; }
 a { color: inherit; }
 h1, h2, h3, h4, p, ul, figure, blockquote { margin: 0; }
+h1, h2, h3, h4 { color: var(--ink); }
 ul { padding: 0; list-style: none; }
-:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 6px; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
 .wrap { max-width: var(--max); margin-inline: auto; padding-inline: var(--gutter); }
 .skip { position: absolute; left: -9999px; }
-.skip:focus { left: 12px; top: 12px; z-index: 100; background: var(--blue); color: #fff; padding: 10px 14px; border-radius: 999px; }
+.skip:focus { left: 12px; top: 12px; z-index: 100; background: var(--blue); color: #fff; padding: 10px 14px; }
 .icon { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .icon .solid { fill: currentColor; stroke: none; }
 
 /* Type */
-h1, h2, h3, h4 { color: var(--ink); text-wrap: balance; }
-.title { font-size: clamp(2.2rem, 5vw, 3.6rem); font-weight: 800; line-height: 1.04; letter-spacing: -.035em; }
-.eyebrow { display: flex; align-items: center; gap: 14px; font-size: .78rem; font-weight: 800; letter-spacing: .22em; text-transform: uppercase; color: var(--blue); }
-.eyebrow::before { content: ""; width: 40px; height: 3px; border-radius: 2px; background: var(--blue); flex: none; }
-.lede { font-size: clamp(1.1rem, 1.7vw, 1.3rem); max-width: 56ch; }
+.display { font-family: var(--font); font-weight: 900; text-transform: uppercase; line-height: .92; letter-spacing: -.035em; text-wrap: balance; }
+h2.display { font-size: clamp(2.5rem, 6.4vw, 5rem); }
+.eyebrow { font-size: .76rem; font-weight: 800; letter-spacing: .24em; text-transform: uppercase; color: var(--blue); }
 
-/* Surfaces */
-.surface { background: var(--card); border-radius: var(--r-lg); box-shadow: var(--shadow); }
+/* Buttons: squared for actions, pills in the header (as in the template) */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .6em; min-height: 50px; padding: 0 26px; border: 2px solid transparent; border-radius: 6px; font: 700 .95rem/1 var(--font); letter-spacing: .01em; text-decoration: none; cursor: pointer; transition: background .2s, color .2s, border-color .2s; }
+.btn-solid { background: var(--blue); color: #fff; }
+.btn-solid:hover { background: var(--blue-dark); }
+.btn-ghost { border-color: var(--line); color: var(--ink); }
+.btn-ghost:hover { border-color: var(--ink); }
+.btn-ink { background: var(--ink); color: #fff; }
+.btn-ink:hover { background: var(--blue); }
+.btn-caps { text-transform: uppercase; letter-spacing: .12em; font-size: .82rem; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--live); flex: none; }
+.text-link { color: var(--ink); font-weight: 700; text-underline-offset: 5px; text-decoration-color: var(--blue); text-decoration-thickness: 2px; }
+.text-link:hover { color: var(--blue); }
 
-/* Buttons and chips (pills, as in the app) */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: .55em; min-height: 48px; padding: 0 24px; border: 1px solid transparent; border-radius: 999px; font: 700 .98rem/1 var(--font); text-decoration: none; cursor: pointer; transition: background .2s, color .2s, border-color .2s, transform .2s; }
-.btn:active { transform: scale(.98); }
-.btn-primary { background: var(--blue); color: #fff; }
-.btn-primary:hover { background: var(--blue-dark); }
-.btn-soft { background: var(--card); color: var(--ink); border-color: var(--line); }
-.btn-soft:hover { border-color: var(--blue); color: var(--blue); }
-.btn-white { background: #fff; color: var(--navy); }
-.btn-white:hover { background: var(--blue-bg); }
-.link { color: var(--blue); font-weight: 700; text-decoration: none; }
-.link:hover { text-decoration: underline; text-underline-offset: 4px; }
-.chip { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; border-radius: 999px; font-size: .8rem; font-weight: 600; line-height: 1.5; white-space: nowrap; background: var(--field); color: var(--text); }
-.chip.green { background: var(--green-bg); color: var(--green-fg); }
-.chip.blue { background: var(--blue-bg); color: var(--blue); }
-.chip.amber, .tbc { background: var(--amber-bg); color: var(--amber-fg); }
 /* Draft markers: remove once the facts are confirmed */
-.tbc { display: inline-block; vertical-align: middle; padding: 3px 11px; border-radius: 999px; font-size: .76rem; font-weight: 600; line-height: 1.5; white-space: nowrap; }
-.draft-bar { background: var(--amber-bg); color: var(--amber-fg); font-size: .84rem; font-weight: 600; text-align: center; padding: 8px var(--gutter); }
+.tbc { display: inline-block; vertical-align: middle; padding: 2px 9px; border-radius: 999px; background: var(--warn-bg); color: var(--warn-fg); font: 700 .66rem/1.6 var(--font); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
+.draft-bar { background: var(--warn-bg); color: var(--warn-fg); font-size: .82rem; font-weight: 600; text-align: center; padding: 7px var(--gutter); }
 
-/* Header: frosted bar */
-.site-header { position: sticky; top: 0; z-index: 50; height: var(--header-h); display: flex; align-items: center; gap: 24px; padding-inline: var(--gutter); background: rgba(243, 245, 249, .82); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid var(--line); }
+/* Header */
+.site-header { position: sticky; top: 0; z-index: 50; height: var(--header-h); display: flex; align-items: center; gap: 26px; padding-inline: var(--gutter); background: rgba(255, 255, 255, .97); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; margin-right: auto; }
-.brand img { width: 44px; height: 44px; }
-.brand .name { display: grid; line-height: 1.15; }
-.brand .name b { color: var(--ink); font-weight: 800; font-size: 1.05rem; letter-spacing: -.01em; }
-.brand .name small { color: var(--muted); font-size: .76rem; }
-.nav ul { display: flex; gap: 4px; }
-.nav a { display: block; padding: 8px 13px; border-radius: 12px; font-size: .94rem; font-weight: 600; color: var(--ink); text-decoration: none; }
-.nav a:hover { background: var(--card); }
-.header-cta { display: flex; gap: 8px; }
-.header-cta .btn { min-height: 40px; padding: 0 18px; font-size: .9rem; }
-.menu-btn { display: none; width: 44px; height: 44px; border-radius: 50%; background: var(--card); border: 1px solid var(--line); color: var(--ink); cursor: pointer; padding: 12px 11px; }
-.menu-btn span { display: block; height: 2px; background: currentColor; border-radius: 2px; transition: transform .2s, opacity .2s; }
+.brand .mark { width: 50px; height: 50px; }
+.brand span.name { color: var(--ink); font-weight: 900; font-size: 1.02rem; line-height: 1; letter-spacing: -.01em; text-transform: uppercase; }
+.nav ul { display: flex; gap: 22px; }
+.nav a { color: var(--ink); font-size: .92rem; font-weight: 600; text-decoration: none; padding: 8px 0; border-bottom: 2px solid transparent; }
+.nav a:hover { border-color: var(--blue); }
+.pills { display: flex; gap: 8px; }
+.pill { display: inline-flex; align-items: center; min-height: 36px; padding: 0 17px; border: 2px solid var(--line); border-radius: 999px; color: var(--ink); font-size: .84rem; font-weight: 700; text-decoration: none; }
+.pill:hover { border-color: var(--ink); }
+.pill.fill { background: var(--blue); border-color: var(--blue); color: #fff; }
+.pill.fill:hover { background: var(--blue-dark); border-color: var(--blue-dark); }
+.menu-btn { display: none; width: 44px; height: 44px; margin-right: -8px; background: none; border: 0; color: var(--ink); cursor: pointer; padding: 10px; }
+.menu-btn span { display: block; height: 3px; background: currentColor; border-radius: 2px; transition: transform .2s, opacity .2s; }
 .menu-btn span + span { margin-top: 5px; }
-.site-header.open .menu-btn span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+.site-header.open .menu-btn span:nth-child(1) { transform: translateY(8px) rotate(45deg); }
 .site-header.open .menu-btn span:nth-child(2) { opacity: 0; }
-.site-header.open .menu-btn span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
-@media (max-width: 1100px) {
+.site-header.open .menu-btn span:nth-child(3) { transform: translateY(-8px) rotate(-45deg); }
+@media (max-width: 1120px) {
   .menu-btn { display: block; }
   .nav { display: none; position: fixed; inset: var(--header-h) 0 0 0; height: calc(100dvh - var(--header-h)); background: var(--bg); padding: 18px var(--gutter) 40px; overflow-y: auto; }
-  .site-header.open { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .site-header.open .nav { display: block; }
-  .nav ul { flex-direction: column; gap: 0; background: var(--card); border-radius: var(--r-md); box-shadow: var(--shadow); padding: 6px 18px; }
-  .nav li + li { border-top: 1px solid var(--line); }
-  .nav a { font-size: 1.15rem; padding: 16px 4px; border-radius: 0; }
+  .nav ul { flex-direction: column; gap: 0; }
+  .nav a { display: block; font-size: 1.15rem; padding: 16px 0; border-bottom: 1px solid var(--line); }
 }
-@media (max-width: 560px) { .header-cta .btn-soft, .brand .name small { display: none; } }
+@media (max-width: 520px) { .brand span.name { display: none; } }
 
-/* Hero */
-.hero { padding-block: clamp(44px, 7vw, 96px) clamp(36px, 5vw, 64px); }
-.hero h1 { font-size: clamp(3rem, 18vw, 8.6rem); font-weight: 800; line-height: .94; letter-spacing: -.05em; margin-top: 22px; }
+/* Hero: the congregation, under the logo's navy */
+.hero { position: relative; isolation: isolate; overflow: hidden; background: var(--navy); color: #fff; padding-block: clamp(56px, 9vw, 120px) clamp(48px, 7vw, 96px); }
+.hero-bg { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; }
+.hero::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(1, 29, 63, .94) 0%, rgba(1, 29, 63, .8) 48%, rgba(1, 29, 63, .45) 100%), linear-gradient(0deg, rgba(1, 29, 63, .6) 0%, rgba(1, 29, 63, 0) 45%); }
+.hero :focus-visible { outline-color: #fff; }
+.hero-copy { display: grid; gap: 20px; justify-items: start; }
+.socials { display: flex; gap: 16px; }
+.socials a { display: grid; place-items: center; }
+.socials a:hover { opacity: .7; }
+.hero h1 { color: #fff; font-size: clamp(2.6rem, 14vw, 10rem); line-height: .86; letter-spacing: -.045em; }
+.hero h1 small { display: block; font: 800 clamp(.8rem, 1.4vw, 1.05rem)/1 var(--font); letter-spacing: .3em; margin-bottom: 1em; color: #c9d6ee; }
 .hero h1 span { display: block; }
-.hero-row { display: grid; grid-template-columns: 1fr minmax(0, 440px); gap: clamp(24px, 5vw, 72px); align-items: end; margin-top: clamp(26px, 4vw, 44px); }
-.hero-lede { font-size: clamp(1.35rem, 2.6vw, 2rem); font-weight: 600; line-height: 1.25; letter-spacing: -.02em; color: var(--ink); max-width: 26ch; }
-.hero-lede span { display: block; color: var(--muted); }
-.cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
-.socials { display: flex; gap: 8px; margin-top: 26px; }
-.socials a { width: 40px; height: 40px; border-radius: 50%; background: var(--card); border: 1px solid var(--line); display: grid; place-items: center; color: var(--ink); }
-.socials a:hover { color: var(--blue); border-color: var(--blue); }
-.socials .icon { width: 19px; height: 19px; }
-.meet { padding: 8px 22px; }
-.meet li { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: center; padding: 16px 0; }
-.meet li + li { border-top: 1px solid var(--line); }
-.meet .bubble { width: 44px; height: 44px; border-radius: 50%; background: var(--blue-bg); color: var(--blue); display: grid; place-items: center; }
-.meet b { display: block; color: var(--ink); font-weight: 700; }
-.meet .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: .94rem; }
-@media (max-width: 860px) { .hero-row { grid-template-columns: 1fr; } }
+.facts { display: grid; gap: 12px; font-size: 1.05rem; font-weight: 500; }
+.facts li { display: flex; gap: 12px; align-items: flex-start; }
+.facts .icon { margin-top: 3px; }
+.cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+.hero .btn-solid { background: #fff; color: var(--navy); }
+.hero .btn-solid:hover { background: #dbe6fb; }
+.hero .btn-ghost { border-color: rgba(255, 255, 255, .5); color: #fff; }
+.hero .btn-ghost:hover { border-color: #fff; background: rgba(255, 255, 255, .12); }
+@media (max-width: 860px) { .hero::before { background: linear-gradient(180deg, rgba(1, 29, 63, .72), rgba(1, 29, 63, .9)); } }
 @media (prefers-reduced-motion: no-preference) {
   .hero h1 span { animation: rise .8s cubic-bezier(.2, .7, .2, 1) both; }
-  .hero h1 span + span { animation-delay: .1s; }
-  @keyframes rise { from { transform: translateY(.25em); opacity: 0; } }
+  .hero h1 span + span { animation-delay: .12s; }
+  @keyframes rise { from { transform: translateY(.3em); opacity: 0; } }
 }
 
 /* Photo strip: two rows that drift in opposite directions */
-.strip { display: grid; gap: 14px; padding-block: 8px clamp(48px, 7vw, 96px); overflow-x: auto; scrollbar-width: none; }
+.strip { display: grid; gap: 12px; padding-block: 12px clamp(40px, 6vw, 80px); overflow-x: auto; scrollbar-width: none; }
 .strip::-webkit-scrollbar { display: none; }
 .strip-row { display: flex; width: max-content; }
-.strip-row img { height: clamp(130px, 18vw, 230px); width: auto; margin-right: 14px; border-radius: var(--r-md); }
+.strip-row img { height: clamp(120px, 17vw, 210px); width: auto; margin-right: 12px; border-radius: 14px; }
 @media (prefers-reduced-motion: no-preference) {
   .strip.moving { overflow: hidden; }
-  .strip.moving .strip-row { animation: drift 80s linear infinite; }
+  .strip.moving .strip-row { animation: drift 70s linear infinite; }
   .strip.moving .strip-row.back { animation-direction: reverse; }
   @keyframes drift { to { transform: translateX(-50%); } }
 }
 
 /* Sections */
-section { padding-block: clamp(48px, 7vw, 96px); }
-.section-head { display: grid; gap: 16px; margin-bottom: clamp(26px, 4vw, 44px); }
-.section-head.center { justify-items: center; text-align: center; }
+section { padding-block: clamp(56px, 8vw, 110px); }
+.band { background: var(--tint); }
+.section-head { display: grid; gap: 16px; margin-bottom: clamp(28px, 4vw, 52px); }
 
-/* Nosotros */
-.mission-grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: clamp(28px, 5vw, 72px); align-items: start; }
-.statement { font-size: clamp(1.6rem, 3.3vw, 2.5rem); font-weight: 600; line-height: 1.2; letter-spacing: -.025em; color: var(--muted); margin: 20px 0 30px; }
-.statement strong { color: var(--ink); font-weight: 700; }
-.story { padding: clamp(24px, 3vw, 36px); display: grid; gap: 16px; }
-.story .big { font-size: clamp(4rem, 9vw, 6.4rem); font-weight: 800; line-height: .9; letter-spacing: -.05em; color: var(--ink); font-variant-numeric: tabular-nums; }
-.story .label { font-weight: 600; color: var(--muted); margin-top: -6px; }
-.verse { margin-top: 6px; padding: 20px 22px; border-radius: var(--r-md); background: var(--blue-bg); color: var(--ink); font-size: 1.15rem; font-weight: 600; line-height: 1.35; }
-.verse cite { display: block; margin-top: 8px; font-size: .78rem; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; font-style: normal; color: var(--blue); }
+/* Mission */
+.mission-grid { display: grid; grid-template-columns: 1.1fr .9fr; gap: clamp(32px, 6vw, 96px); align-items: start; }
+.spaced { font-size: clamp(1.25rem, 3.1vw, 2.3rem); font-weight: 800; line-height: 1.2; letter-spacing: .3em; text-transform: uppercase; }
+.statement { font-size: clamp(1.3rem, 2.3vw, 1.8rem); line-height: 1.4; margin: 26px 0 30px; max-width: 30ch; }
+.statement strong { color: var(--ink); }
+.year { font-size: clamp(6rem, 14vw, 11.5rem); font-weight: 900; line-height: .8; letter-spacing: -.04em; color: transparent; -webkit-text-stroke: 2px var(--blue); }
+.story { display: grid; gap: 16px; margin-top: 26px; max-width: 56ch; }
+.verse { margin-top: 26px; padding-left: 20px; border-left: 3px solid var(--blue); color: var(--ink); font-size: clamp(1.2rem, 1.9vw, 1.6rem); font-weight: 900; line-height: 1.05; letter-spacing: -.02em; text-transform: uppercase; max-width: 22ch; }
+.verse cite { display: block; margin-top: 10px; font: 800 .76rem/1.4 var(--font); letter-spacing: .2em; font-style: normal; color: var(--blue); }
 @media (max-width: 900px) { .mission-grid { grid-template-columns: 1fr; } }
 
-/* Primera visita */
-.visit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(24px, 4vw, 56px); align-items: center; }
-.steps { padding: 8px 24px; margin: 26px 0; }
-.steps li { display: grid; grid-template-columns: 48px 1fr; gap: 16px; align-items: center; padding: 18px 0; }
-.steps li + li { border-top: 1px solid var(--line); }
-.steps .bubble { width: 48px; height: 48px; border-radius: 50%; background: var(--blue); color: #fff; display: grid; place-items: center; }
-.steps h3 { font-size: 1.1rem; font-weight: 700; }
+/* First visit: icon rows */
+.visit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(28px, 5vw, 80px); align-items: center; }
+.steps { display: grid; gap: 26px; margin: 34px 0 34px; }
+.steps li { display: grid; grid-template-columns: 52px 1fr; gap: 18px; align-items: center; }
+.steps .bubble { width: 52px; height: 52px; border-radius: 50%; background: var(--blue); display: grid; place-items: center; color: #fff; }
+.steps h3 { font-size: 1.1rem; font-weight: 800; }
 .steps p { font-size: .98rem; }
-.visit-photo img { width: 100%; border-radius: var(--r-lg); aspect-ratio: 16 / 11; object-fit: cover; box-shadow: var(--shadow); }
-.visit-photo figcaption { margin-top: 12px; font-size: .88rem; color: var(--muted); }
+.visit-photo img { width: 100%; border-radius: 14px; aspect-ratio: 16 / 11; object-fit: cover; }
+.visit-photo figcaption { margin-top: 10px; font-size: .85rem; color: var(--muted); }
 @media (max-width: 900px) { .visit-grid { grid-template-columns: 1fr; } }
 
-/* Horario */
-.sched { padding: 6px 26px; }
-.sched li { display: grid; grid-template-columns: 112px 1fr auto; gap: 14px; align-items: center; padding: 17px 0; }
-.sched li + li { border-top: 1px solid var(--line); }
-.sched .day { color: var(--ink); font-weight: 700; }
-.sched .chip { font-size: .86rem; font-variant-numeric: tabular-nums; }
-@media (max-width: 480px) { .sched { padding-inline: 20px; } .sched li { grid-template-columns: 86px 1fr auto; gap: 10px; font-size: .96rem; } }
+/* Weekly schedule: ruled rows */
+.sched-grid { display: grid; grid-template-columns: .8fr 1.2fr; gap: clamp(28px, 6vw, 96px); align-items: start; }
+.sched { border-top: 2px solid var(--ink); }
+.sched li { display: grid; grid-template-columns: minmax(120px, .8fr) 1.2fr auto; gap: 18px; align-items: baseline; padding: 17px 0; border-bottom: 1px solid var(--line); }
+.sched .day { color: var(--ink); font-size: clamp(1.15rem, 2vw, 1.6rem); font-weight: 900; letter-spacing: -.02em; text-transform: uppercase; }
+.sched .time { color: var(--ink); font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 900px) { .sched-grid { grid-template-columns: 1fr; } }
+@media (max-width: 480px) { .sched li { grid-template-columns: 104px 1fr auto; gap: 10px; font-size: .95rem; } }
 
-/* Pastor */
-.featured { display: grid; grid-template-columns: minmax(0, .82fr) minmax(0, 1fr); overflow: hidden; }
-.featured-photo img { width: 100%; height: 100%; max-height: 640px; object-fit: cover; object-position: 50% 30%; }
-.featured-copy { display: grid; gap: 14px; justify-items: start; align-content: center; padding: clamp(26px, 5vw, 64px); }
-.featured h2 { font-size: clamp(2.8rem, 7vw, 5.2rem); font-weight: 800; line-height: .96; letter-spacing: -.045em; }
-.featured .quote { font-size: 1.15rem; color: var(--ink); font-weight: 500; }
-.featured .by { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-.featured .by b { color: var(--ink); }
-@media (max-width: 860px) { .featured { grid-template-columns: 1fr; } .featured-photo img { max-height: 460px; } }
+/* Pastor / featured message */
+.featured { position: relative; padding-block: 0; overflow: hidden; }
+.featured-grid { display: grid; grid-template-columns: 56px minmax(0, .9fr) minmax(0, 1fr); gap: clamp(20px, 3.5vw, 56px); align-items: end; }
+.rail { display: flex; flex-direction: column; align-items: center; gap: 22px; padding-block: 48px; align-self: stretch; color: var(--ink); }
+.rail a:hover { color: var(--blue); }
+.rail .rule { flex: 1; width: 1px; min-height: 60px; background: #c9cfdd; }
+.rail .follow { writing-mode: vertical-rl; transform: rotate(180deg); font-size: .68rem; font-weight: 800; letter-spacing: .3em; text-transform: uppercase; color: var(--muted); }
+.featured-photo { align-self: stretch; }
+.featured-photo img { width: 100%; height: 100%; max-height: 760px; object-fit: cover; object-position: 50% 32%; }
+.featured-copy { display: grid; gap: 14px; justify-items: start; padding-block: clamp(40px, 6vw, 80px); }
+.chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: #fff; border: 1px solid var(--line); color: var(--ink); font-size: .7rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+.featured h2 { font-size: clamp(3rem, 7.4vw, 6.2rem); }
+.featured .by strong { color: var(--ink); }
+.featured .stack { display: grid; gap: 10px; width: min(100%, 380px); margin-top: 10px; }
+@media (max-width: 900px) {
+  .featured-grid { grid-template-columns: 1fr; gap: 0; }
+  .rail { display: none; }
+  .featured-photo { margin-inline: calc(-1 * var(--gutter)); }
+  .featured-photo img { max-height: 520px; }
+  .featured-copy { padding-block: 32px 56px; }
+}
 
-/* Ver y escuchar */
-.carousel-head { display: flex; align-items: end; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 26px; }
-.carousel-head .title { margin-top: 14px; }
-.carousel-tools { display: flex; align-items: center; gap: 10px; }
-.arrow { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 1.1rem; cursor: pointer; }
-.arrow:hover { border-color: var(--blue); color: var(--blue); }
-.carousel { display: grid; grid-auto-flow: column; grid-auto-columns: min(80vw, 340px); gap: 18px; overflow-x: auto; scroll-snap-type: x mandatory; padding-block: 6px 26px; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); scrollbar-width: thin; scrollbar-color: #c9cede transparent; }
-.vcard { display: grid; gap: 12px; align-content: start; padding: 10px 10px 18px; background: var(--card); border-radius: var(--r-md); box-shadow: var(--shadow); text-decoration: none; scroll-snap-align: start; transition: transform .25s; }
-.vcard:hover { transform: translateY(-3px); }
-.thumb { position: relative; display: block; border-radius: 14px; overflow: hidden; background: #000; aspect-ratio: 16 / 9; }
-.thumb img { width: 100%; height: 100%; object-fit: cover; }
-.thumb .dur { position: absolute; right: 8px; bottom: 8px; background: rgba(1, 29, 63, .86); color: #fff; padding: 2px 8px; border-radius: 999px; font-size: .74rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.vcard .meta { display: grid; gap: 6px; justify-items: start; padding-inline: 8px; }
-.vcard h3 { font-size: 1.08rem; font-weight: 700; line-height: 1.25; }
-.vcard p { font-size: .92rem; color: var(--muted); }
+/* Watch and listen carousel */
+.carousel-head { display: flex; align-items: end; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 22px; }
+.carousel-head h2 { font-size: clamp(2.1rem, 4.6vw, 3.4rem); margin-top: 10px; }
+.carousel-tools { display: flex; align-items: center; gap: 12px; }
+.arrow { width: 42px; height: 42px; border-radius: 50%; border: 2px solid var(--line); background: none; color: var(--ink); font-size: 1.1rem; cursor: pointer; }
+.arrow:hover { border-color: var(--ink); }
+.caps-link { color: var(--ink); font-size: .78rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; text-underline-offset: 5px; text-decoration-color: var(--blue); text-decoration-thickness: 2px; }
+.carousel { display: grid; grid-auto-flow: column; grid-auto-columns: min(78vw, 340px); gap: 18px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 14px; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); scrollbar-color: #c9cfdd transparent; }
+.card { display: grid; gap: 12px; align-content: start; text-decoration: none; scroll-snap-align: start; }
+.thumb { position: relative; display: block; border-radius: 12px; overflow: hidden; background: var(--navy); aspect-ratio: 16 / 9; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; transition: transform .4s, opacity .3s; }
+.card:hover .thumb img { transform: scale(1.04); opacity: .88; }
+.thumb .tag { position: absolute; left: 10px; top: 10px; padding: 4px 10px; border-radius: 999px; background: #fff; color: var(--ink); font-size: .64rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+.thumb .dur { position: absolute; right: 8px; bottom: 8px; background: rgba(1, 29, 63, .88); color: #fff; padding: 2px 7px; border-radius: 4px; font-size: .74rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.card h3 { font-size: 1.08rem; font-weight: 800; line-height: 1.25; }
+.card p { color: var(--muted); font-size: .92rem; }
 
-/* Ministerios: bento */
-.bento { display: grid; grid-template-columns: repeat(6, 1fr); gap: 18px; }
-.tile { grid-column: span 2; display: grid; align-content: start; background: var(--card); border-radius: var(--r-lg); box-shadow: var(--shadow); overflow: hidden; text-decoration: none; transition: transform .25s; }
-.tile.wide { grid-column: span 3; }
-.tile:hover { transform: translateY(-4px); }
-.tile img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
-.tile.wide img { aspect-ratio: 16 / 9; }
-.tile div { display: grid; gap: 6px; padding: 20px 24px 24px; }
-.tile h3 { font-size: 1.4rem; font-weight: 800; letter-spacing: -.02em; }
-.tile p { font-size: .98rem; }
-.tile .link { margin-top: 6px; font-size: .94rem; }
-@media (max-width: 900px) { .tile, .tile.wide { grid-column: span 3; } }
-@media (max-width: 600px) { .tile, .tile.wide { grid-column: span 6; } }
+/* Ministries: ruled rows */
+.rows { border-top: 2px solid var(--ink); }
+.rows a { display: grid; grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1fr) auto; gap: 26px; align-items: center; padding: 18px 0; border-bottom: 1px solid #d5dae6; text-decoration: none; transition: background .25s, padding .25s; }
+.rows a:hover { background: #fff; padding-inline: 16px; }
+.rows img { width: 150px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; }
+.rows h3 { font-size: clamp(1.5rem, 3vw, 2.5rem); font-weight: 900; line-height: .96; letter-spacing: -.03em; text-transform: uppercase; }
+.rows .go { font-weight: 800; font-size: .76rem; letter-spacing: .14em; text-transform: uppercase; color: var(--blue); white-space: nowrap; }
+@media (max-width: 860px) {
+  .rows a { grid-template-columns: 104px 1fr; gap: 6px 16px; }
+  .rows img { width: 104px; grid-row: span 3; align-self: start; }
+  .rows .go { justify-self: start; }
+}
 
-/* Vida de iglesia: posters */
-.posters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
-.poster { position: relative; display: grid; align-content: space-between; gap: 16px; aspect-ratio: 3 / 4.1; padding: 22px; border-radius: var(--r-lg); color: #fff; text-decoration: none; overflow: hidden; background: linear-gradient(160deg, #1a4fae 0%, #011d3f 85%); background-size: cover; background-position: center; box-shadow: var(--shadow); transition: transform .25s; }
+/* Church life: poster cards */
+.center { text-align: center; justify-items: center; }
+.posters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.poster { position: relative; display: grid; align-content: space-between; gap: 16px; aspect-ratio: 3 / 4.2; padding: 22px; border-radius: 16px; color: #fff; text-decoration: none; overflow: hidden; background: linear-gradient(160deg, #1a4fae 0%, #011d3f 85%); background-size: cover; background-position: center; transition: transform .25s; }
 .poster:hover { transform: translateY(-4px); }
 .poster.p2 { background: linear-gradient(160deg, #3b74dd 0%, #160e4e 90%); }
 .poster.p3 { background: linear-gradient(200deg, #2a235e 0%, #011d3f 85%); }
 .poster.p4 { background: linear-gradient(160deg, #8a2c44 0%, #160e4e 85%); }
-.poster.photo::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(1, 29, 63, .45), rgba(1, 29, 63, .93)); }
+.poster.photo::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(1, 29, 63, .5), rgba(1, 29, 63, .93)); }
 .poster > * { position: relative; }
-.poster .tag { justify-self: start; padding: 4px 12px; border-radius: 999px; background: rgba(255, 255, 255, .16); font-size: .76rem; font-weight: 600; }
-.poster h3 { color: #fff; font-size: clamp(1.25rem, 2vw, 1.7rem); font-weight: 800; line-height: 1.1; letter-spacing: -.02em; }
-.poster p { margin-top: 8px; font-size: .92rem; color: #d6def0; }
+.poster .tag { font-size: .68rem; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; }
+.poster h3 { color: #fff; font-size: clamp(1.2rem, 2vw, 1.7rem); font-weight: 900; line-height: 1.06; letter-spacing: -.02em; text-wrap: balance; }
+.poster p { margin-top: 8px; font-size: .9rem; color: #d6def0; }
 @media (max-width: 980px) { .posters { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 480px) { .poster { padding: 16px; } .poster h3 { font-size: 1.08rem; overflow-wrap: anywhere; } }
-.upcoming { margin-top: 16px; padding: 18px 24px; border-radius: var(--r-md); background: var(--card); box-shadow: var(--shadow); display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; justify-content: space-between; }
-.upcoming b { color: var(--ink); }
+@media (max-width: 480px) { .poster { padding: 16px; } .poster h3 { font-size: 1.05rem; overflow-wrap: anywhere; } .poster .tag { letter-spacing: .1em; } }
+.upcoming { margin-top: 14px; padding: 20px 24px; border: 1px dashed #c3cadb; border-radius: 12px; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; }
+.upcoming strong { color: var(--ink); }
 
-/* Preguntas */
-.faq-grid { display: grid; grid-template-columns: .8fr 1.2fr; gap: clamp(24px, 5vw, 72px); align-items: start; }
-.faq-list { display: grid; gap: 10px; }
-details { background: var(--card); border-radius: var(--r-md); box-shadow: var(--shadow); }
-summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 20px 24px; color: var(--ink); font-weight: 700; font-size: 1.05rem; cursor: pointer; list-style: none; border-radius: var(--r-md); }
+/* FAQ */
+.faq-list { display: grid; gap: 10px; max-width: 860px; }
+details { background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 22px 26px; color: var(--ink); font-weight: 800; font-size: 1.05rem; cursor: pointer; list-style: none; }
 summary::-webkit-details-marker { display: none; }
-summary::after { content: "+"; flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--field); color: var(--blue); display: grid; place-items: center; font-size: 1.25rem; font-weight: 500; line-height: 1; }
+summary::after { content: "+"; color: var(--blue); font-size: 1.6rem; font-weight: 400; line-height: 1; }
 details[open] summary::after { content: "–"; }
-details p { padding: 0 24px 22px; max-width: 62ch; }
-@media (max-width: 900px) { .faq-grid { grid-template-columns: 1fr; } }
+details p { padding: 0 26px 24px; max-width: 64ch; }
 
-/* Ofrendar: the one dark panel */
-.give-panel { position: relative; isolation: isolate; overflow: hidden; border-radius: clamp(24px, 4vw, 40px); background: var(--navy); color: #d6def0; text-align: center; padding: clamp(56px, 9vw, 120px) var(--gutter); display: grid; gap: 18px; justify-items: center; }
-.give-panel img.bg { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; opacity: .28; filter: saturate(.4); }
-.give-panel::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse at 50% 40%, rgba(1, 29, 63, .35), var(--navy) 78%); }
-.give-panel h2 { color: #fff; font-size: clamp(3.2rem, 10vw, 7rem); font-weight: 800; line-height: .95; letter-spacing: -.05em; }
-.give-panel p { max-width: 50ch; }
-.give-panel .note { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; font-size: .92rem; }
+/* Give */
+.give { position: relative; isolation: isolate; text-align: center; overflow: hidden; background: var(--navy); color: #d6def0; }
+.give-bg { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; filter: saturate(.5); }
+.give::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse at 50% 45%, rgba(1, 29, 63, .62), rgba(1, 29, 63, .93) 80%); }
+.give :focus-visible { outline-color: #fff; }
+.give .wrap { display: grid; gap: 18px; justify-items: center; }
+.give h2 { color: #fff; font-size: clamp(3.2rem, 11.5vw, 9rem); }
+.give p { max-width: 52ch; }
+.give .btn-solid { background: #fff; color: var(--navy); }
+.give .btn-solid:hover { background: #dbe6fb; }
 
-/* Contacto */
-.contact-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
-.info { padding: 8px 26px; }
-.info > div { display: grid; grid-template-columns: 120px 1fr; gap: 16px; padding: 18px 0; }
-.info > div + div { border-top: 1px solid var(--line); }
-.info .k { font-size: .84rem; font-weight: 600; color: var(--muted); padding-top: 2px; }
-.info .v { color: var(--ink); font-weight: 500; }
-.info a { color: var(--blue); font-weight: 600; text-decoration: none; }
-.info a:hover { text-decoration: underline; text-underline-offset: 4px; }
-.social-links { display: flex; flex-wrap: wrap; gap: 6px 16px; }
-.map { margin-top: 18px; overflow: hidden; aspect-ratio: 16 / 10; background: var(--field); }
+/* Contact */
+.contact-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(28px, 5vw, 72px); }
+.info { border-top: 2px solid var(--ink); }
+.info > div { display: grid; grid-template-columns: 130px 1fr; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--line); color: var(--ink); font-weight: 500; }
+.info .k { font-size: .74rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); padding-top: 4px; }
+.info a { text-decoration-color: var(--blue); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.social-links { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.map { margin-top: 22px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--tint); aspect-ratio: 16 / 10; }
 .map iframe { width: 100%; height: 100%; border: 0; display: block; }
-form { display: grid; gap: 16px; padding: clamp(22px, 3vw, 34px); align-content: start; }
-form h3 { font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; }
-label { display: grid; gap: 6px; font-size: .84rem; font-weight: 500; color: var(--text); }
-input, select, textarea { font: 400 1rem/1.4 var(--font); color: var(--ink); background: var(--field); border: 1px solid transparent; border-radius: 12px; padding: 13px 14px; width: 100%; }
-input:focus, select:focus, textarea:focus { outline: 3px solid var(--blue-bg); outline-offset: 0; border-color: var(--blue); background: #fff; }
+form { display: grid; gap: 16px; padding: clamp(22px, 3vw, 36px); background: var(--tint); border-radius: 12px; align-content: start; }
+form h3 { font-size: 2rem; font-weight: 900; line-height: 1; letter-spacing: -.03em; text-transform: uppercase; }
+label { display: grid; gap: 6px; font-size: .76rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--text); }
+input, select, textarea { font: 400 1rem/1.4 var(--font); letter-spacing: 0; text-transform: none; color: var(--ink); background: #fff; border: 1px solid #cfd5e2; border-radius: 6px; padding: 13px 14px; width: 100%; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--blue); outline-offset: 0; border-color: var(--blue); }
 textarea { min-height: 120px; resize: vertical; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.form-note { font-size: .9rem; color: var(--amber-fg); min-height: 1.4em; }
+.form-note { font-size: .9rem; color: var(--warn-fg); min-height: 1.4em; }
 @media (max-width: 900px) { .contact-grid { grid-template-columns: 1fr; } }
 @media (max-width: 520px) { .two { grid-template-columns: 1fr; } .info > div { grid-template-columns: 1fr; gap: 2px; } }
 
 /* Footer */
-footer { margin-top: clamp(24px, 4vw, 48px); padding-block: 56px 40px; background: var(--card); border-top: 1px solid var(--line); }
+footer { border-top: 1px solid var(--line); padding-block: 56px 0; }
 .foot-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 36px 28px; }
-.foot-grid h4 { font-size: 1rem; font-weight: 800; margin-bottom: 12px; }
+.foot-grid h4 { font-size: 1.05rem; font-weight: 800; margin-bottom: 14px; }
 .foot-grid li { padding: 4px 0; font-size: .95rem; }
 .foot-grid a { text-decoration: none; }
 .foot-grid a:hover { color: var(--blue); }
 @media (max-width: 760px) { .foot-grid { grid-template-columns: repeat(2, 1fr); } }
-.foot-brand { margin-top: 48px; padding-top: 32px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: center; justify-content: space-between; font-size: .9rem; color: var(--muted); }
-.foot-brand .lockup { display: flex; align-items: center; gap: 14px; }
-.foot-brand .lockup img { width: 52px; height: 52px; }
-.foot-brand .lockup b { display: block; color: var(--ink); font-size: 1.1rem; font-weight: 800; letter-spacing: -.01em; }
+.foot-brand { margin-top: 56px; padding: 44px var(--gutter); background: var(--tint); text-align: center; display: grid; gap: 10px; justify-items: center; font-size: .95rem; }
+.foot-brand .lockup { display: flex; align-items: center; gap: 16px; }
+.foot-brand .mark { width: 60px; height: 60px; flex: none; }
+.foot-brand .wordmark { color: var(--ink); font-size: clamp(1rem, 2.6vw, 1.5rem); font-weight: 900; line-height: 1.2; letter-spacing: .3em; text-transform: uppercase; text-align: left; text-wrap: balance; }
 
 /* Video dialog */
-dialog { width: min(1100px, 94vw); padding: 0; border: 0; border-radius: var(--r-md); background: #000; color: #fff; overflow: hidden; }
-dialog::backdrop { background: rgba(1, 29, 63, .7); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+dialog { width: min(1100px, 94vw); padding: 0; border: 0; border-radius: 10px; background: #000; color: #fff; overflow: hidden; }
+dialog::backdrop { background: rgba(1, 29, 63, .8); }
 dialog .frame { aspect-ratio: 16 / 9; }
 dialog iframe { width: 100%; height: 100%; border: 0; display: block; }
-dialog .bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 14px; background: var(--navy); font-size: .9rem; }
-dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--navy); padding: 9px 18px; font: 700 .86rem/1 var(--font); cursor: pointer; }
+dialog .bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 14px; background: var(--navy); font-size: .85rem; }
+dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--navy); padding: 9px 16px; font: 800 .72rem/1 var(--font); letter-spacing: .14em; text-transform: uppercase; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -309,7 +312,6 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-10.5a6.5 6.5 0 1 1 13 0C18.5 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.3"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
-  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
   <symbol id="i-ig" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle class="solid" cx="17.2" cy="6.8" r="1.1"/></symbol>
   <symbol id="i-fb" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path class="solid" d="M13.3 19v-5.6h1.9l.3-2.4h-2.2V9.5c0-.7.2-1.2 1.2-1.2h1.1V6.2c-.2 0-.9-.1-1.7-.1-1.7 0-2.8 1-2.8 2.9V11H9.2v2.4h1.9V19z"/></symbol>
   <symbol id="i-yt" viewBox="0 0 24 24"><rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path class="solid" d="M10 9.2v5.6l4.9-2.8z"/></symbol>
@@ -325,8 +327,8 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
 
 <header class="site-header" id="header">
   <a class="brand" href="#inicio" aria-label="Defensores de la Fe Villa Rica, inicio">
-    <img src="assets/img/logo.png" alt="" width="512" height="512">
-    <span class="name"><b>Defensores Villa Rica</b><small>Iglesia Defensores de la Fe Cristiana</small></span>
+    <img class="mark" src="assets/img/logo.png" alt="" width="512" height="512">
+    <span class="name">Defensores<br>Villa Rica</span>
   </a>
   <nav class="nav" id="nav" aria-label="Principal">
     <ul>
@@ -339,9 +341,9 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
       <li><a href="#contacto">Contacto</a></li>
     </ul>
   </nav>
-  <div class="header-cta">
-    <a class="btn btn-soft" href="#visita">Visítanos</a>
-    <a class="btn btn-primary" href="#ofrendar">Ofrendar</a>
+  <div class="pills">
+    <a class="pill" href="#visita">Visítanos</a>
+    <a class="pill fill" href="#ofrendar">Ofrendar</a>
   </div>
   <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="nav" aria-label="Abrir menú"><span></span><span></span><span></span></button>
 </header>
@@ -350,37 +352,22 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
 
 <!-- INICIO -->
 <div class="hero" id="inicio">
-  <div class="wrap">
-    <p class="eyebrow">Bayamón, Puerto Rico · Desde 1961</p>
-    <h1><span>Defensores</span><span>Villa Rica</span></h1>
-    <div class="hero-row">
-      <div>
-        <p class="hero-lede">Somos tu familia en la fe. <span>Te esperamos todos los domingos.</span></p>
-        <div class="cta-row">
-          <a class="btn btn-primary" href="#visita">Planifica tu visita</a>
-          <a class="btn btn-soft" href="https://www.youtube.com/@iglesiadefensoresvillarica" target="_blank" rel="noopener"><svg class="icon" style="width:16px;height:16px"><use href="#i-play"/></svg>Mensajes en YouTube</a>
-        </div>
-        <div class="socials">
-          <a href="https://www.instagram.com/defensoresvillarica/" target="_blank" rel="noopener" aria-label="Instagram"><svg class="icon"><use href="#i-ig"/></svg></a>
-          <a href="https://www.facebook.com/iglesiadefensoresvillarica/" target="_blank" rel="noopener" aria-label="Facebook"><svg class="icon"><use href="#i-fb"/></svg></a>
-          <a href="https://www.youtube.com/@iglesiadefensoresvillarica" target="_blank" rel="noopener" aria-label="YouTube"><svg class="icon"><use href="#i-yt"/></svg></a>
-          <a href="https://www.threads.com/@defensoresvillarica" target="_blank" rel="noopener" aria-label="Threads"><svg class="icon"><use href="#i-th"/></svg></a>
-        </div>
-      </div>
-      <ul class="meet surface" aria-label="Reuniones">
-        <li>
-          <span class="bubble"><svg class="icon"><use href="#i-cal"/></svg></span>
-          <div><b>Domingo · 9:00 a.m.</b><span class="sub">Escuela Bíblica</span></div>
-        </li>
-        <li>
-          <span class="bubble"><svg class="icon"><use href="#i-clock"/></svg></span>
-          <div><b>Domingo · 5:00 p.m.</b><span class="sub">Culto Evangelístico · <a class="link" href="#horario">Horario completo</a></span></div>
-        </li>
-        <li>
-          <span class="bubble"><svg class="icon"><use href="#i-pin"/></svg></span>
-          <div><b>Calle 10 S-26, Urb. Villa Rica</b><span class="sub">Bayamón, PR 00959 · <a class="link" href="#contacto">Cómo llegar</a></span></div>
-        </li>
-      </ul>
+  <img class="hero-bg" src="assets/img/congregacion.jpg" alt="" fetchpriority="high">
+  <div class="wrap hero-copy">
+    <div class="socials">
+      <a href="https://www.instagram.com/defensoresvillarica/" target="_blank" rel="noopener" aria-label="Instagram"><svg class="icon"><use href="#i-ig"/></svg></a>
+      <a href="https://www.facebook.com/iglesiadefensoresvillarica/" target="_blank" rel="noopener" aria-label="Facebook"><svg class="icon"><use href="#i-fb"/></svg></a>
+      <a href="https://www.youtube.com/@iglesiadefensoresvillarica" target="_blank" rel="noopener" aria-label="YouTube"><svg class="icon"><use href="#i-yt"/></svg></a>
+      <a href="https://www.threads.com/@defensoresvillarica" target="_blank" rel="noopener" aria-label="Threads"><svg class="icon"><use href="#i-th"/></svg></a>
+    </div>
+    <h1 class="display"><small>Iglesia</small><span>Defensores</span><span>Villa Rica</span></h1>
+    <ul class="facts">
+      <li><svg class="icon"><use href="#i-pin"/></svg><span>Calle 10 S-26, Urb. Villa Rica, Bayamón, PR 00959</span></li>
+      <li><svg class="icon"><use href="#i-clock"/></svg><span>Domingo · Escuela Bíblica 9:00 a.m. · Culto Evangelístico 5:00 p.m.</span></li>
+    </ul>
+    <div class="cta-row">
+      <a class="btn btn-solid" href="#visita">Planifica tu visita</a>
+      <a class="btn btn-ghost" href="https://www.youtube.com/@iglesiadefensoresvillarica" target="_blank" rel="noopener"><span class="dot"></span>Mensajes en YouTube</a>
     </div>
   </div>
 </div>
@@ -407,27 +394,27 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
 <section id="nosotros" style="padding-top:0">
   <div class="wrap mission-grid">
     <div>
-      <p class="eyebrow">Nosotros</p>
+      <h2 class="spaced">Somos tu familia en la fe</h2>
       <p class="statement">Nuestro gozo es reunirnos en <strong>adoración a nuestro Dios</strong> para la edificación espiritual, motivación a la santificación y <strong>perseverancia en el camino de la salvación</strong>.</p>
-      <a class="btn btn-primary" href="#pastor">Conoce a nuestro pastor</a>
+      <a class="btn btn-solid" href="#pastor">Conoce a nuestro pastor</a>
     </div>
-    <div class="story surface">
-      <p class="big">1961</p>
-      <p class="label">El año en que comenzamos en Villa Rica</p>
-      <p>Somos la iglesia Defensores de la Fe Cristiana en Villa Rica, Bayamón, Puerto Rico, desde el año 1961. Como congregación estamos afiliados al Movimiento Defensores de la Fe Cristiana, Inc. de Puerto Rico.</p>
-      <p>Fomentamos, apoyamos y educamos en el desarrollo de dones y ministerios entre los fieles, siendo nuestra guía las Sagradas Escrituras.</p>
+    <div>
+      <p class="year" aria-label="Desde 1961">1961</p>
+      <div class="story">
+        <p>Somos la iglesia Defensores de la Fe Cristiana en Villa Rica, Bayamón, Puerto Rico, desde el año 1961. Como congregación estamos afiliados al Movimiento Defensores de la Fe Cristiana, Inc. de Puerto Rico.</p>
+        <p>Fomentamos, apoyamos y educamos en el desarrollo de dones y ministerios entre los fieles, siendo nuestra guía las Sagradas Escrituras.</p>
+      </div>
       <blockquote class="verse">«Id por todo el mundo y predicad el evangelio a toda criatura.»<cite>Marcos 16:15</cite></blockquote>
     </div>
   </div>
 </section>
 
 <!-- SOY NUEVO -->
-<section id="visita">
+<section class="visit band" id="visita">
   <div class="wrap visit-grid">
     <div>
-      <p class="eyebrow">Soy nuevo</p>
-      <h2 class="title" style="margin-top:16px">Tu primera visita</h2>
-      <ul class="steps surface">
+      <h2 class="display">Tu primera<br>visita</h2>
+      <ul class="steps">
         <li>
           <span class="bubble"><svg class="icon"><use href="#i-door"/></svg></span>
           <div><h3>Ven como estás</h3><p>Domingos: Escuela Bíblica a las 9:00 a.m. y Culto Evangelístico a las 5:00 p.m.</p></div>
@@ -441,7 +428,7 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
           <div><h3>Encuentra tu lugar</h3><p>Niños, jóvenes y adultos tienen su espacio para servir.</p></div>
         </li>
       </ul>
-      <a class="btn btn-primary" href="#contacto">Cómo llegar</a>
+      <a class="btn btn-solid" href="#contacto">Cómo llegar</a>
     </div>
     <figure class="visit-photo">
       <img src="assets/img/familia.jpg" alt="Tres hermanos oran abrazados frente al altar." loading="lazy" width="1200" height="751">
@@ -452,43 +439,50 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
 
 <!-- HORARIO -->
 <section id="horario">
-  <div class="wrap faq-grid">
+  <div class="wrap sched-grid">
     <div class="section-head">
       <p class="eyebrow">Horario</p>
-      <h2 class="title">Nuestra semana</h2>
+      <h2 class="display">Nuestra<br>semana</h2>
       <p>Hay un lugar para ti cada día. Somos tu familia en la fe: visítanos.</p>
-      <a class="btn btn-primary" href="#contacto" style="justify-self:start">Cómo llegar</a>
+      <a class="btn btn-solid" href="#contacto" style="justify-self:start">Cómo llegar</a>
     </div>
-    <ul class="sched surface">
-      <li><span class="day">Domingo</span><span class="what">Escuela Bíblica</span><span class="chip blue">9:00 a.m.</span></li>
-      <li><span class="day">Domingo</span><span class="what">Culto Evangelístico</span><span class="chip blue">5:00 p.m.</span></li>
-      <li><span class="day">Lunes</span><span class="what">Servicio de Oración</span><span class="chip blue">7:30 p.m.</span></li>
-      <li><span class="day">Martes</span><span class="what">Ayuno y Oración</span><span class="chip blue">9:00 a.m.</span></li>
-      <li><span class="day">Miércoles</span><span class="what">Estudio Bíblico</span><span class="chip blue">7:30 p.m.</span></li>
-      <li><span class="day">Jueves</span><span class="what">Ayuno y Oración</span><span class="chip blue">9:00 a.m.</span></li>
-      <li><span class="day">Viernes</span><span class="what">Cultos de Sociedades</span><span class="chip blue">7:30 p.m.</span></li>
+    <ul class="sched">
+      <li><span class="day">Domingo</span><span>Escuela Bíblica</span><span class="time">9:00 a.m.</span></li>
+      <li><span class="day">Domingo</span><span>Culto Evangelístico</span><span class="time">5:00 p.m.</span></li>
+      <li><span class="day">Lunes</span><span>Servicio de Oración</span><span class="time">7:30 p.m.</span></li>
+      <li><span class="day">Martes</span><span>Ayuno y Oración</span><span class="time">9:00 a.m.</span></li>
+      <li><span class="day">Miércoles</span><span>Estudio Bíblico</span><span class="time">7:30 p.m.</span></li>
+      <li><span class="day">Jueves</span><span>Ayuno y Oración</span><span class="time">9:00 a.m.</span></li>
+      <li><span class="day">Viernes</span><span>Cultos de Sociedades</span><span class="time">7:30 p.m.</span></li>
     </ul>
   </div>
 </section>
 
-<!-- PASTOR -->
-<section id="pastor">
-  <div class="wrap">
-    <div class="featured surface">
-      <figure class="featured-photo">
-        <img src="assets/img/pastor.jpg" alt="El pastor Pedro Vélez predica desde el púlpito con un micrófono; detrás, la pantalla muestra el tema «Cercanos a Él»." loading="lazy" width="1000" height="1484">
-      </figure>
-      <div class="featured-copy">
-        <span class="chip green">Todos los domingos</span>
-        <p class="eyebrow">Palabra de nuestro pastor</p>
-        <h2>Cercanos a Él</h2>
-        <p class="quote">«Acercaos a Dios, y él se acercará a vosotros.» · Santiago 4:8</p>
-        <p class="by"><b>Pastor Pedro Vélez</b></p>
-        <div class="cta-row" style="margin-top:8px">
-          <a class="btn btn-primary" href="#mensajes"><svg class="icon" style="width:16px;height:16px"><use href="#i-play"/></svg>Ver mensajes</a>
-          <a class="btn btn-soft" href="https://www.youtube.com/@iglesiadefensoresvillarica?sub_confirmation=1" target="_blank" rel="noopener">Suscríbete en YouTube</a>
-        </div>
+<!-- PASTOR / MENSAJE DESTACADO -->
+<section class="featured band" id="pastor">
+  <div class="wrap featured-grid">
+    <div class="rail" aria-label="Síguenos">
+      <a href="https://www.instagram.com/defensoresvillarica/" target="_blank" rel="noopener" aria-label="Instagram"><svg class="icon"><use href="#i-ig"/></svg></a>
+      <a href="https://www.youtube.com/@iglesiadefensoresvillarica" target="_blank" rel="noopener" aria-label="YouTube"><svg class="icon"><use href="#i-yt"/></svg></a>
+      <a href="https://www.facebook.com/iglesiadefensoresvillarica/" target="_blank" rel="noopener" aria-label="Facebook"><svg class="icon"><use href="#i-fb"/></svg></a>
+      <a href="https://www.threads.com/@defensoresvillarica" target="_blank" rel="noopener" aria-label="Threads"><svg class="icon"><use href="#i-th"/></svg></a>
+      <span class="rule"></span>
+      <span class="follow">Síguenos</span>
+    </div>
+    <figure class="featured-photo">
+      <img src="assets/img/pastor.jpg" alt="El pastor Pedro Vélez predica desde el púlpito con un micrófono; detrás, la pantalla muestra el tema «Cercanos a Él»." loading="lazy" width="1000" height="1484">
+    </figure>
+    <div class="featured-copy">
+      <span class="chip"><span class="dot"></span>Todos los domingos</span>
+      <p class="eyebrow">▶ Palabra de nuestro pastor</p>
+      <h2 class="display">Cercanos<br>a Él</h2>
+      <p class="by">«Acercaos a Dios, y él se acercará a vosotros.» · Santiago 4:8</p>
+      <p class="by"><strong>Pastor Pedro Vélez</strong></p>
+      <div class="stack">
+        <a class="btn btn-ink btn-caps" href="#mensajes"><svg class="icon" style="width:16px;height:16px"><use href="#i-play"/></svg>Ver mensajes</a>
+        <a class="btn btn-solid btn-caps" href="https://www.youtube.com/@iglesiadefensoresvillarica?sub_confirmation=1" target="_blank" rel="noopener">Suscríbete en YouTube</a>
       </div>
+      <a class="text-link" href="#contacto">Visítanos este domingo</a>
     </div>
   </div>
 </section>
@@ -499,94 +493,104 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
     <div class="carousel-head">
       <div>
         <p class="eyebrow">Mensajes · Alabanza · Drama</p>
-        <h2 class="title">Ver y escuchar</h2>
+        <h2 class="display">Ver y escuchar</h2>
       </div>
       <div class="carousel-tools">
-        <a class="link" href="https://www.youtube.com/@iglesiadefensoresvillarica/videos" target="_blank" rel="noopener">Ver todo</a>
+        <a class="caps-link" href="https://www.youtube.com/@iglesiadefensoresvillarica/videos" target="_blank" rel="noopener">Ver todo</a>
         <button class="arrow" type="button" id="prev" aria-label="Videos anteriores">←</button>
         <button class="arrow" type="button" id="next" aria-label="Videos siguientes">→</button>
       </div>
     </div>
     <div class="carousel" id="carousel">
-      <a class="vcard" href="https://www.youtube.com/watch?v=ZtXMKPo7RU8" data-video="ZtXMKPo7RU8" target="_blank" rel="noopener">
-        <span class="thumb"><img src="assets/img/v-ZtXMKPo7RU8.jpg" alt="" loading="lazy"><span class="dur">1:09:24</span></span>
-        <span class="meta"><span class="chip blue">Mensaje</span><h3>Firmes en la cuerda floja</h3><p>Evangelista José Luis Torres</p></span>
+      <a class="card" href="https://www.youtube.com/watch?v=ZtXMKPo7RU8" data-video="ZtXMKPo7RU8" target="_blank" rel="noopener">
+        <span class="thumb"><img src="assets/img/v-ZtXMKPo7RU8.jpg" alt="" loading="lazy"><span class="tag">Mensaje</span><span class="dur">1:09:24</span></span>
+        <h3>Firmes en la cuerda floja</h3><p>Evangelista José Luis Torres</p>
       </a>
-      <a class="vcard" href="https://www.youtube.com/watch?v=lUusiCtcXPI" data-video="lUusiCtcXPI" target="_blank" rel="noopener">
-        <span class="thumb"><img src="assets/img/v-lUusiCtcXPI.jpg" alt="" loading="lazy"><span class="dur">3:48</span></span>
-        <span class="meta"><span class="chip green">Alabanza</span><h3>Nada me podrá apartar del amor de mi Señor</h3><p>Coros Villa Rica</p></span>
+      <a class="card" href="https://www.youtube.com/watch?v=lUusiCtcXPI" data-video="lUusiCtcXPI" target="_blank" rel="noopener">
+        <span class="thumb"><img src="assets/img/v-lUusiCtcXPI.jpg" alt="" loading="lazy"><span class="tag">Alabanza</span><span class="dur">3:48</span></span>
+        <h3>Nada me podrá apartar del amor de mi Señor</h3><p>Coros Villa Rica</p>
       </a>
-      <a class="vcard" href="https://www.youtube.com/watch?v=gzhgnVzZehc" data-video="gzhgnVzZehc" target="_blank" rel="noopener">
-        <span class="thumb"><img src="assets/img/v-gzhgnVzZehc.jpg" alt="" loading="lazy"><span class="dur">47:01</span></span>
-        <span class="meta"><span class="chip blue">Mensaje</span><h3>Cómo ser un creyente firme</h3><p>Hno. Jadiel David Valle</p></span>
+      <a class="card" href="https://www.youtube.com/watch?v=gzhgnVzZehc" data-video="gzhgnVzZehc" target="_blank" rel="noopener">
+        <span class="thumb"><img src="assets/img/v-gzhgnVzZehc.jpg" alt="" loading="lazy"><span class="tag">Mensaje</span><span class="dur">47:01</span></span>
+        <h3>Cómo ser un creyente firme</h3><p>Hno. Jadiel David Valle</p>
       </a>
-      <a class="vcard" href="https://www.youtube.com/watch?v=RwMwxJ9m1K8" data-video="RwMwxJ9m1K8" target="_blank" rel="noopener">
-        <span class="thumb"><img src="assets/img/v-RwMwxJ9m1K8.jpg" alt="" loading="lazy"><span class="dur">27:19</span></span>
-        <span class="meta"><span class="chip amber">Drama</span><h3>La mejor fiesta de Navidad</h3><p>Drama cristiano de Navidad</p></span>
+      <a class="card" href="https://www.youtube.com/watch?v=RwMwxJ9m1K8" data-video="RwMwxJ9m1K8" target="_blank" rel="noopener">
+        <span class="thumb"><img src="assets/img/v-RwMwxJ9m1K8.jpg" alt="" loading="lazy"><span class="tag">Drama</span><span class="dur">27:19</span></span>
+        <h3>La mejor fiesta de Navidad</h3><p>Drama cristiano de Navidad</p>
       </a>
-      <a class="vcard" href="https://www.youtube.com/watch?v=woRUhoWsI-o" data-video="woRUhoWsI-o" target="_blank" rel="noopener">
-        <span class="thumb"><img src="assets/img/v-woRUhoWsI-o.jpg" alt="" loading="lazy"><span class="dur">1:11:35</span></span>
-        <span class="meta"><span class="chip blue">Mensaje</span><h3>Enseñando para cambiar</h3><p>Pastor Joel Calderón</p></span>
+      <a class="card" href="https://www.youtube.com/watch?v=woRUhoWsI-o" data-video="woRUhoWsI-o" target="_blank" rel="noopener">
+        <span class="thumb"><img src="assets/img/v-woRUhoWsI-o.jpg" alt="" loading="lazy"><span class="tag">Mensaje</span><span class="dur">1:11:35</span></span>
+        <h3>Enseñando para cambiar</h3><p>Pastor Joel Calderón</p>
       </a>
-      <a class="vcard" href="https://www.youtube.com/watch?v=wUhdRA0Aq0Y" data-video="wUhdRA0Aq0Y" target="_blank" rel="noopener">
-        <span class="thumb"><img src="assets/img/v-wUhdRA0Aq0Y.jpg" alt="" loading="lazy"><span class="dur">2:17</span></span>
-        <span class="meta"><span class="chip green">Alabanza</span><h3>Bendeciré a Jehová en todo tiempo</h3><p>Coros Villa Rica</p></span>
+      <a class="card" href="https://www.youtube.com/watch?v=wUhdRA0Aq0Y" data-video="wUhdRA0Aq0Y" target="_blank" rel="noopener">
+        <span class="thumb"><img src="assets/img/v-wUhdRA0Aq0Y.jpg" alt="" loading="lazy"><span class="tag">Alabanza</span><span class="dur">2:17</span></span>
+        <h3>Bendeciré a Jehová en todo tiempo</h3><p>Coros Villa Rica</p>
       </a>
-      <a class="vcard" href="https://www.youtube.com/watch?v=PxeJykYehkE" data-video="PxeJykYehkE" target="_blank" rel="noopener">
-        <span class="thumb"><img src="assets/img/v-PxeJykYehkE.jpg" alt="" loading="lazy"><span class="dur">1:04:46</span></span>
-        <span class="meta"><span class="chip blue">Mensaje</span><h3>Un corazón íntegro</h3><p>Hno. Josué Meléndez</p></span>
+      <a class="card" href="https://www.youtube.com/watch?v=PxeJykYehkE" data-video="PxeJykYehkE" target="_blank" rel="noopener">
+        <span class="thumb"><img src="assets/img/v-PxeJykYehkE.jpg" alt="" loading="lazy"><span class="tag">Mensaje</span><span class="dur">1:04:46</span></span>
+        <h3>Un corazón íntegro</h3><p>Hno. Josué Meléndez</p>
       </a>
-      <a class="vcard" href="https://www.youtube.com/watch?v=RnLRIVmJyfM" data-video="RnLRIVmJyfM" target="_blank" rel="noopener">
-        <span class="thumb"><img src="assets/img/v-RnLRIVmJyfM.jpg" alt="" loading="lazy"><span class="dur">58:34</span></span>
-        <span class="meta"><span class="chip blue">Mensaje</span><h3>Señor, hoy más que nunca, confiaré en ti</h3><p>Rvdo. Carlos M. Moreno</p></span>
+      <a class="card" href="https://www.youtube.com/watch?v=RnLRIVmJyfM" data-video="RnLRIVmJyfM" target="_blank" rel="noopener">
+        <span class="thumb"><img src="assets/img/v-RnLRIVmJyfM.jpg" alt="" loading="lazy"><span class="tag">Mensaje</span><span class="dur">58:34</span></span>
+        <h3>Señor, hoy más que nunca, confiaré en ti</h3><p>Rvdo. Carlos M. Moreno</p>
       </a>
-      <a class="vcard" href="https://www.youtube.com/watch?v=rTCjwwBTjZY" data-video="rTCjwwBTjZY" target="_blank" rel="noopener">
-        <span class="thumb"><img src="assets/img/v-rTCjwwBTjZY.jpg" alt="" loading="lazy"><span class="dur">5:43</span></span>
-        <span class="meta"><span class="chip green">Alabanza</span><h3>Me ha atraído</h3><p>Cover en vivo</p></span>
+      <a class="card" href="https://www.youtube.com/watch?v=rTCjwwBTjZY" data-video="rTCjwwBTjZY" target="_blank" rel="noopener">
+        <span class="thumb"><img src="assets/img/v-rTCjwwBTjZY.jpg" alt="" loading="lazy"><span class="tag">Alabanza</span><span class="dur">5:43</span></span>
+        <h3>Me ha atraído</h3><p>Cover en vivo</p>
       </a>
-      <a class="vcard" href="https://www.youtube.com/watch?v=78Xii2UXPLc" data-video="78Xii2UXPLc" target="_blank" rel="noopener">
-        <span class="thumb"><img src="assets/img/v-78Xii2UXPLc.jpg" alt="" loading="lazy"><span class="dur">59:19</span></span>
-        <span class="meta"><span class="chip blue">Mensaje</span><h3>Siembra lo que Dios te dio</h3><p>Hno. Héctor Iván García</p></span>
+      <a class="card" href="https://www.youtube.com/watch?v=78Xii2UXPLc" data-video="78Xii2UXPLc" target="_blank" rel="noopener">
+        <span class="thumb"><img src="assets/img/v-78Xii2UXPLc.jpg" alt="" loading="lazy"><span class="tag">Mensaje</span><span class="dur">59:19</span></span>
+        <h3>Siembra lo que Dios te dio</h3><p>Hno. Héctor Iván García</p>
       </a>
-      <a class="vcard" href="https://www.youtube.com/watch?v=vAjDrXKrXb4" data-video="vAjDrXKrXb4" target="_blank" rel="noopener">
-        <span class="thumb"><img src="assets/img/v-vAjDrXKrXb4.jpg" alt="" loading="lazy"><span class="dur">38:56</span></span>
-        <span class="meta"><span class="chip blue">Mensaje</span><h3>Sembrando en el Espíritu</h3><p>Hna. Ruth Domínguez</p></span>
+      <a class="card" href="https://www.youtube.com/watch?v=vAjDrXKrXb4" data-video="vAjDrXKrXb4" target="_blank" rel="noopener">
+        <span class="thumb"><img src="assets/img/v-vAjDrXKrXb4.jpg" alt="" loading="lazy"><span class="tag">Mensaje</span><span class="dur">38:56</span></span>
+        <h3>Sembrando en el Espíritu</h3><p>Hna. Ruth Domínguez</p>
       </a>
-      <a class="vcard" href="https://www.youtube.com/watch?v=lIgrB2y3VYM" data-video="lIgrB2y3VYM" target="_blank" rel="noopener">
-        <span class="thumb"><img src="assets/img/v-lIgrB2y3VYM.jpg" alt="" loading="lazy"><span class="dur">12:31</span></span>
-        <span class="meta"><span class="chip green">Alabanza</span><h3>Abba Padre / El Padre busca adoradores</h3><p>Adoración</p></span>
+      <a class="card" href="https://www.youtube.com/watch?v=lIgrB2y3VYM" data-video="lIgrB2y3VYM" target="_blank" rel="noopener">
+        <span class="thumb"><img src="assets/img/v-lIgrB2y3VYM.jpg" alt="" loading="lazy"><span class="tag">Alabanza</span><span class="dur">12:31</span></span>
+        <h3>Abba Padre / El Padre busca adoradores</h3><p>Adoración</p>
       </a>
     </div>
   </div>
 </section>
 
 <!-- MINISTERIOS -->
-<section id="ministerios">
+<section class="ministries band" id="ministerios">
   <div class="wrap">
     <div class="section-head">
       <p class="eyebrow">Ministerios</p>
-      <h2 class="title">Un lugar para servir</h2>
+      <h2 class="display">Un lugar para servir</h2>
     </div>
-    <div class="bento">
-      <a class="tile wide" href="https://www.youtube.com/watch?v=i_s8NciWLFg" target="_blank" rel="noopener">
+    <div class="rows">
+      <a href="https://www.youtube.com/watch?v=i_s8NciWLFg" target="_blank" rel="noopener">
         <img src="assets/img/ninos.jpg" alt="Niños de la iglesia aplauden de pie durante un culto." loading="lazy">
-        <div><h3>Sociedad de Niños</h3><p>Los más pequeños aprenden la Palabra y alaban a Dios con su propia himnología.</p><span class="link">Ver video ›</span></div>
+        <h3>Sociedad de Niños</h3>
+        <p>Los más pequeños aprenden la Palabra y alaban a Dios con su propia himnología.</p>
+        <span class="go">Ver video ↗</span>
       </a>
-      <a class="tile wide" href="https://www.youtube.com/watch?v=MMMgDkw8Er0" target="_blank" rel="noopener">
+      <a href="https://www.youtube.com/watch?v=MMMgDkw8Er0" target="_blank" rel="noopener">
         <img src="assets/img/jovenes.jpg" alt="Tres jóvenes con micrófonos participan en una actividad." loading="lazy">
-        <div><h3>Sociedad de Jóvenes</h3><p>Una juventud que adora, sirve y celebra su Campaña de Jóvenes.</p><span class="link">Ver video ›</span></div>
+        <h3>Sociedad de Jóvenes</h3>
+        <p>Una juventud que adora, sirve y celebra su Campaña de Jóvenes.</p>
+        <span class="go">Ver video ↗</span>
       </a>
-      <a class="tile" href="https://www.youtube.com/watch?v=p7l78kspTkc" target="_blank" rel="noopener">
+      <a href="https://www.youtube.com/watch?v=p7l78kspTkc" target="_blank" rel="noopener">
         <img src="assets/img/adoracion-3.jpg" alt="El Grupo Odre Nuevo canta en el altar." loading="lazy">
-        <div><h3>Grupo Odre Nuevo</h3><p>Ministerio de alabanza que acompaña nuestros cultos, retiros y actividades especiales.</p><span class="link">Ver video ›</span></div>
+        <h3>Grupo Odre Nuevo</h3>
+        <p>Ministerio de alabanza que acompaña nuestros cultos, retiros y actividades especiales.</p>
+        <span class="go">Ver video ↗</span>
       </a>
-      <a class="tile" href="https://www.youtube.com/playlist?list=PLMf2rva60pKX5iuQ_pCtci2gMCYJz-K91" target="_blank" rel="noopener">
+      <a href="https://www.youtube.com/playlist?list=PLMf2rva60pKX5iuQ_pCtci2gMCYJz-K91" target="_blank" rel="noopener">
         <img src="assets/img/adoracion-2.jpg" alt="Una joven dirige la alabanza con la mano levantada." loading="lazy">
-        <div><h3>Coros Villa Rica</h3><p>Los coros de siempre, cantados por la congregación. Búscalos en «Alaba Villa Rica».</p><span class="link">Ver lista ›</span></div>
+        <h3>Coros Villa Rica</h3>
+        <p>Los coros de siempre, cantados por la congregación. Búscalos en «Alaba Villa Rica».</p>
+        <span class="go">Ver lista ↗</span>
       </a>
-      <a class="tile" href="https://www.youtube.com/watch?v=opAFtegD_uM" target="_blank" rel="noopener">
+      <a href="https://www.youtube.com/watch?v=opAFtegD_uM" target="_blank" rel="noopener">
         <img src="assets/img/santuario.jpg" alt="El altar de la iglesia durante el drama «Dos siembras»." loading="lazy">
-        <div><h3>Drama</h3><p>Historias bíblicas y mensajes de temporada llevados a escena, como «Dos siembras» y el drama de Navidad.</p><span class="link">Ver video ›</span></div>
+        <h3>Drama</h3>
+        <p>Historias bíblicas y mensajes de temporada llevados a escena, como «Dos siembras» y el drama de Navidad.</p>
+        <span class="go">Ver video ↗</span>
       </a>
     </div>
   </div>
@@ -596,8 +600,7 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
 <section id="vida">
   <div class="wrap">
     <div class="section-head center">
-      <p class="eyebrow">Eventos</p>
-      <h2 class="title">Vida de iglesia</h2>
+      <h2 class="display">Vida de iglesia</h2>
     </div>
     <div class="posters">
       <a class="poster photo" style="background-image:url('assets/img/adoracion-1.jpg')" href="https://www.youtube.com/watch?v=-qXJU-czeX0" data-video="-qXJU-czeX0" target="_blank" rel="noopener">
@@ -618,19 +621,17 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
       </a>
     </div>
     <div class="upcoming">
-      <p><b>Próximos eventos</b> · El calendario de actividades se publicará aquí. <span class="tbc">Por confirmar</span></p>
-      <a class="link" href="https://www.instagram.com/defensoresvillarica/" target="_blank" rel="noopener">Anuncios en Instagram ›</a>
+      <p><strong>Próximos eventos</strong> · El calendario de actividades se publicará aquí. <span class="tbc">por confirmar</span></p>
+      <a class="text-link" href="https://www.instagram.com/defensoresvillarica/" target="_blank" rel="noopener">Anuncios en Instagram</a>
     </div>
   </div>
 </section>
 
 <!-- PREGUNTAS -->
-<section id="preguntas">
-  <div class="wrap faq-grid">
+<section class="faq band" id="preguntas">
+  <div class="wrap">
     <div class="section-head">
-      <p class="eyebrow">Preguntas</p>
-      <h2 class="title">Preguntas frecuentes</h2>
-      <p>¿No encuentras lo que buscas? <a class="link" href="#contacto">Escríbenos</a>.</p>
+      <h2 class="display">Preguntas<br>frecuentes</h2>
     </div>
     <div class="faq-list">
       <details open>
@@ -662,15 +663,13 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
 </section>
 
 <!-- OFRENDAR -->
-<section id="ofrendar">
+<section class="give" id="ofrendar">
+  <img class="give-bg" src="assets/img/biblia.jpg" alt="" loading="lazy">
   <div class="wrap">
-    <div class="give-panel">
-      <img class="bg" src="assets/img/biblia.jpg" alt="" loading="lazy">
-      <h2>Ofrendar</h2>
-      <p>Honramos a Dios con nuestros diezmos y ofrendas. Tu generosidad sostiene la obra en Villa Rica y nos ayuda a continuar con la Gran Comisión.</p>
-      <a class="btn btn-white" href="#contacto">Cómo ofrendar</a>
-      <p class="note">Métodos de ofrenda en línea <span class="tbc">Por confirmar</span></p>
-    </div>
+    <h2 class="display">Ofrendar</h2>
+    <p>Honramos a Dios con nuestros diezmos y ofrendas. Tu generosidad sostiene la obra en Villa Rica y nos ayuda a continuar con la Gran Comisión.</p>
+    <a class="btn btn-solid" href="#contacto">Cómo ofrendar</a>
+    <p style="font-size:.9rem">Métodos de ofrenda en línea <span class="tbc">por confirmar</span></p>
   </div>
 </section>
 
@@ -679,17 +678,17 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
   <div class="wrap">
     <div class="section-head">
       <p class="eyebrow">Contacto</p>
-      <h2 class="title">Te esperamos</h2>
+      <h2 class="display">Te esperamos</h2>
     </div>
     <div class="contact-grid">
       <div>
-        <div class="info surface">
-          <div><span class="k">Dirección</span><span class="v">Calle 10 S-26, Urb. Villa Rica<br>Bayamón, Puerto Rico 00959</span></div>
-          <div><span class="k">Teléfono</span><span class="v"><a href="tel:+17872379915">(787) 237-9915</a> <span class="tbc">Por confirmar</span></span></div>
-          <div><span class="k">Reuniones</span><span class="v">Domingo 9:00 a.m. y 5:00 p.m.<br><a href="#horario">Horario completo</a></span></div>
-          <div><span class="k">Pastor</span><span class="v">Pedro Vélez</span></div>
+        <div class="info">
+          <div><span class="k">Dirección</span><span>Calle 10 S-26, Urb. Villa Rica<br>Bayamón, Puerto Rico 00959</span></div>
+          <div><span class="k">Teléfono</span><span><a href="tel:+17872379915">(787) 237-9915</a> <span class="tbc">por confirmar</span></span></div>
+          <div><span class="k">Reuniones</span><span>Domingo 9:00 a.m. y 5:00 p.m.<br><a href="#horario">Horario completo</a></span></div>
+          <div><span class="k">Pastor</span><span>Pedro Vélez</span></div>
           <div><span class="k">Redes</span>
-            <span class="v social-links">
+            <span class="social-links">
               <a href="https://www.facebook.com/iglesiadefensoresvillarica/" target="_blank" rel="noopener">Facebook</a>
               <a href="https://www.instagram.com/defensoresvillarica/" target="_blank" rel="noopener">Instagram</a>
               <a href="https://www.youtube.com/@iglesiadefensoresvillarica" target="_blank" rel="noopener">YouTube</a>
@@ -697,19 +696,19 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
             </span>
           </div>
         </div>
-        <div class="map surface">
+        <div class="map">
           <iframe title="Mapa: Iglesia Defensores de la Fe Cristiana, Villa Rica, Bayamón" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://www.google.com/maps?q=Iglesia+Defensores+de+la+Fe+Cristiana+Villa+Rica+Bayam%C3%B3n+Puerto+Rico&amp;output=embed"></iframe>
         </div>
       </div>
 
       <!-- El formulario aún no envía mensajes: conectar a un servicio de formularios al publicar. -->
-      <form class="surface" id="contactForm" novalidate>
+      <form id="contactForm" novalidate>
         <h3>Escríbenos</h3>
         <div class="two">
           <label for="f-nombre">Nombre<input id="f-nombre" name="nombre" type="text" autocomplete="name" required></label>
           <label for="f-tel">Teléfono<input id="f-tel" name="telefono" type="tel" autocomplete="tel"></label>
         </div>
-        <label for="f-email">Correo electrónico<input id="f-email" name="email" type="email" autocomplete="email" placeholder="nombre@correo.com" required></label>
+        <label for="f-email">Correo electrónico<input id="f-email" name="email" type="email" autocomplete="email" required></label>
         <label for="f-motivo">Motivo
           <select id="f-motivo" name="motivo">
             <option>Quiero visitar la iglesia</option>
@@ -718,7 +717,7 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
           </select>
         </label>
         <label for="f-mensaje">Mensaje<textarea id="f-mensaje" name="mensaje" required></textarea></label>
-        <button class="btn btn-primary" type="submit">Enviar mensaje</button>
+        <button class="btn btn-solid" type="submit">Enviar mensaje</button>
         <p class="form-note" id="formNote" role="status"></p>
       </form>
     </div>
@@ -728,55 +727,54 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
 </main>
 
 <footer>
-  <div class="wrap">
-    <div class="foot-grid">
-      <div>
-        <h4>Visítanos</h4>
-        <ul>
-          <li><a href="#visita">Tu primera visita</a></li>
-          <li><a href="#horario">Horarios</a></li>
-          <li><a href="#contacto">Cómo llegar</a></li>
-          <li><a href="#contacto">Escríbenos</a></li>
-        </ul>
-      </div>
-      <div>
-        <h4>Conócenos</h4>
-        <ul>
-          <li><a href="#nosotros">Nosotros</a></li>
-          <li><a href="#pastor">Nuestro pastor</a></li>
-          <li><a href="#vida">Vida de iglesia</a></li>
-          <li><a href="#preguntas">Preguntas frecuentes</a></li>
-          <li><a href="#ofrendar">Ofrendar</a></li>
-        </ul>
-      </div>
-      <div>
-        <h4>Ministerios</h4>
-        <ul>
-          <li><a href="#ministerios">Sociedad de Niños</a></li>
-          <li><a href="#ministerios">Sociedad de Jóvenes</a></li>
-          <li><a href="#ministerios">Grupo Odre Nuevo</a></li>
-          <li><a href="#ministerios">Coros Villa Rica</a></li>
-          <li><a href="#ministerios">Drama</a></li>
-        </ul>
-      </div>
-      <div>
-        <h4>Ver y escuchar</h4>
-        <ul>
-          <li><a href="https://www.youtube.com/playlist?list=PLMf2rva60pKWTofRU7JFrkgMdwVMPeZhi" target="_blank" rel="noopener">Predicaciones</a></li>
-          <li><a href="https://www.youtube.com/playlist?list=PLMf2rva60pKX5iuQ_pCtci2gMCYJz-K91" target="_blank" rel="noopener">Alaba Villa Rica</a></li>
-          <li><a href="https://www.youtube.com/playlist?list=PLMf2rva60pKWKnJXmPCgT5ol-jQdEvSBR" target="_blank" rel="noopener">Himnologías</a></li>
-          <li><a href="https://www.youtube.com/playlist?list=PLMf2rva60pKWKWgWm7VwwEPNaUqGqbi6P" target="_blank" rel="noopener">Navidad</a></li>
-          <li><a href="https://www.youtube.com/playlist?list=PLMf2rva60pKXDv4dMhNLKWvKzM7lztggH" target="_blank" rel="noopener">Memorias Villa Rica</a></li>
-        </ul>
-      </div>
+  <div class="wrap foot-grid">
+    <div>
+      <h4>Visítanos</h4>
+      <ul>
+        <li><a href="#visita">Tu primera visita</a></li>
+        <li><a href="#horario">Horarios</a></li>
+        <li><a href="#contacto">Cómo llegar</a></li>
+        <li><a href="#contacto">Escríbenos</a></li>
+      </ul>
     </div>
-    <div class="foot-brand">
-      <div class="lockup">
-        <img src="assets/img/logo.png" alt="" width="512" height="512" loading="lazy">
-        <span><b>Defensores Villa Rica</b>Iglesia Defensores de la Fe Cristiana, Inc. · Calle 10 S-26, Urb. Villa Rica, Bayamón, PR 00959</span>
-      </div>
-      <span>© <span id="year">2026</span> · Dios te bendiga</span>
+    <div>
+      <h4>Conócenos</h4>
+      <ul>
+        <li><a href="#nosotros">Nosotros</a></li>
+        <li><a href="#pastor">Nuestro pastor</a></li>
+        <li><a href="#vida">Vida de iglesia</a></li>
+        <li><a href="#preguntas">Preguntas frecuentes</a></li>
+        <li><a href="#ofrendar">Ofrendar</a></li>
+      </ul>
     </div>
+    <div>
+      <h4>Ministerios</h4>
+      <ul>
+        <li><a href="#ministerios">Sociedad de Niños</a></li>
+        <li><a href="#ministerios">Sociedad de Jóvenes</a></li>
+        <li><a href="#ministerios">Grupo Odre Nuevo</a></li>
+        <li><a href="#ministerios">Coros Villa Rica</a></li>
+        <li><a href="#ministerios">Drama</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Ver y escuchar</h4>
+      <ul>
+        <li><a href="https://www.youtube.com/playlist?list=PLMf2rva60pKWTofRU7JFrkgMdwVMPeZhi" target="_blank" rel="noopener">Predicaciones</a></li>
+        <li><a href="https://www.youtube.com/playlist?list=PLMf2rva60pKX5iuQ_pCtci2gMCYJz-K91" target="_blank" rel="noopener">Alaba Villa Rica</a></li>
+        <li><a href="https://www.youtube.com/playlist?list=PLMf2rva60pKWKnJXmPCgT5ol-jQdEvSBR" target="_blank" rel="noopener">Himnologías</a></li>
+        <li><a href="https://www.youtube.com/playlist?list=PLMf2rva60pKWKWgWm7VwwEPNaUqGqbi6P" target="_blank" rel="noopener">Navidad</a></li>
+        <li><a href="https://www.youtube.com/playlist?list=PLMf2rva60pKXDv4dMhNLKWvKzM7lztggH" target="_blank" rel="noopener">Memorias Villa Rica</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot-brand">
+    <div class="lockup">
+      <img class="mark" src="assets/img/logo.png" alt="" width="512" height="512" loading="lazy">
+      <span class="wordmark">Defensores Villa Rica</span>
+    </div>
+    <p>Iglesia Defensores de la Fe Cristiana, Inc. · Calle 10 S-26, Urb. Villa Rica, Bayamón, PR 00959</p>
+    <p>© <span id="year">2026</span> Iglesia Defensores de la Fe Cristiana, Inc. · Dios te bendiga</p>
   </div>
 </footer>
 
