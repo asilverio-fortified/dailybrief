@@ -173,6 +173,14 @@ section { padding-block: clamp(48px, 7vw, 96px); }
 .visit-photo figcaption { margin-top: 12px; font-size: .88rem; color: var(--muted); }
 @media (max-width: 900px) { .visit-grid { grid-template-columns: 1fr; } }
 
+/* Horario */
+.sched { padding: 6px 26px; }
+.sched li { display: grid; grid-template-columns: 112px 1fr auto; gap: 14px; align-items: center; padding: 17px 0; }
+.sched li + li { border-top: 1px solid var(--line); }
+.sched .day { color: var(--ink); font-weight: 700; }
+.sched .chip { font-size: .86rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) { .sched { padding-inline: 20px; } .sched li { grid-template-columns: 86px 1fr auto; gap: 10px; font-size: .96rem; } }
+
 /* Pastor */
 .featured { display: grid; grid-template-columns: minmax(0, .82fr) minmax(0, 1fr); overflow: hidden; }
 .featured-photo img { width: 100%; height: 100%; max-height: 640px; object-fit: cover; object-position: 50% 30%; }
@@ -362,15 +370,15 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
       <ul class="meet surface" aria-label="Reuniones">
         <li>
           <span class="bubble"><svg class="icon"><use href="#i-cal"/></svg></span>
-          <div><b>Todos los domingos</b><span class="sub">Te esperamos en Villa Rica <span class="tbc">Hora por confirmar</span></span></div>
+          <div><b>Domingo · 9:00 a.m.</b><span class="sub">Escuela Bíblica</span></div>
         </li>
         <li>
           <span class="bubble"><svg class="icon"><use href="#i-clock"/></svg></span>
-          <div><b>Culto evangelístico</b><span class="sub">5:00 PM <span class="tbc">Día por confirmar</span></span></div>
+          <div><b>Domingo · 5:00 p.m.</b><span class="sub">Culto Evangelístico · <a class="link" href="#horario">Horario completo</a></span></div>
         </li>
         <li>
           <span class="bubble"><svg class="icon"><use href="#i-pin"/></svg></span>
-          <div><b>Urb. Villa Rica</b><span class="sub">Bayamón, Puerto Rico · <a class="link" href="#contacto">Cómo llegar</a></span></div>
+          <div><b>Calle 10 S-26, Urb. Villa Rica</b><span class="sub">Bayamón, PR 00959 · <a class="link" href="#contacto">Cómo llegar</a></span></div>
         </li>
       </ul>
     </div>
@@ -422,7 +430,7 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
       <ul class="steps surface">
         <li>
           <span class="bubble"><svg class="icon"><use href="#i-door"/></svg></span>
-          <div><h3>Ven como estás</h3><p>Te recibimos todos los domingos en la Urb. Villa Rica.</p></div>
+          <div><h3>Ven como estás</h3><p>Domingos: Escuela Bíblica a las 9:00 a.m. y Culto Evangelístico a las 5:00 p.m.</p></div>
         </li>
         <li>
           <span class="bubble"><svg class="icon"><use href="#i-note"/></svg></span>
@@ -442,19 +450,40 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
   </div>
 </section>
 
+<!-- HORARIO -->
+<section id="horario">
+  <div class="wrap faq-grid">
+    <div class="section-head">
+      <p class="eyebrow">Horario</p>
+      <h2 class="title">Nuestra semana</h2>
+      <p>Hay un lugar para ti cada día. Somos tu familia en la fe: visítanos.</p>
+      <a class="btn btn-primary" href="#contacto" style="justify-self:start">Cómo llegar</a>
+    </div>
+    <ul class="sched surface">
+      <li><span class="day">Domingo</span><span class="what">Escuela Bíblica</span><span class="chip blue">9:00 a.m.</span></li>
+      <li><span class="day">Domingo</span><span class="what">Culto Evangelístico</span><span class="chip blue">5:00 p.m.</span></li>
+      <li><span class="day">Lunes</span><span class="what">Servicio de Oración</span><span class="chip blue">7:30 p.m.</span></li>
+      <li><span class="day">Martes</span><span class="what">Ayuno y Oración</span><span class="chip blue">9:00 a.m.</span></li>
+      <li><span class="day">Miércoles</span><span class="what">Estudio Bíblico</span><span class="chip blue">7:30 p.m.</span></li>
+      <li><span class="day">Jueves</span><span class="what">Ayuno y Oración</span><span class="chip blue">9:00 a.m.</span></li>
+      <li><span class="day">Viernes</span><span class="what">Cultos de Sociedades</span><span class="chip blue">7:30 p.m.</span></li>
+    </ul>
+  </div>
+</section>
+
 <!-- PASTOR -->
 <section id="pastor">
   <div class="wrap">
     <div class="featured surface">
       <figure class="featured-photo">
-        <img src="assets/img/pastor.jpg" alt="Nuestro pastor predica desde el púlpito con un micrófono; detrás, la pantalla muestra el tema «Cercanos a Él»." loading="lazy" width="1000" height="1484">
+        <img src="assets/img/pastor.jpg" alt="El pastor Pedro Vélez predica desde el púlpito con un micrófono; detrás, la pantalla muestra el tema «Cercanos a Él»." loading="lazy" width="1000" height="1484">
       </figure>
       <div class="featured-copy">
         <span class="chip green">Todos los domingos</span>
         <p class="eyebrow">Palabra de nuestro pastor</p>
         <h2>Cercanos a Él</h2>
         <p class="quote">«Acercaos a Dios, y él se acercará a vosotros.» · Santiago 4:8</p>
-        <p class="by"><b>Nuestro pastor</b> · nombre <span class="tbc">Por confirmar</span></p>
+        <p class="by"><b>Pastor Pedro Vélez</b></p>
         <div class="cta-row" style="margin-top:8px">
           <a class="btn btn-primary" href="#mensajes"><svg class="icon" style="width:16px;height:16px"><use href="#i-play"/></svg>Ver mensajes</a>
           <a class="btn btn-soft" href="https://www.youtube.com/@iglesiadefensoresvillarica?sub_confirmation=1" target="_blank" rel="noopener">Suscríbete en YouTube</a>
@@ -610,11 +639,11 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
       </details>
       <details>
         <summary>¿Cuándo se reúnen?</summary>
-        <p>Nos reunimos todos los domingos, y celebramos un culto evangelístico a las 5:00 PM. Horario completo de la semana: <span class="tbc">Por confirmar</span></p>
+        <p>Los domingos tenemos Escuela Bíblica a las 9:00 a.m. y Culto Evangelístico a las 5:00 p.m. Entre semana: Servicio de Oración los lunes a las 7:30 p.m., Ayuno y Oración los martes y jueves a las 9:00 a.m., Estudio Bíblico los miércoles a las 7:30 p.m. y Cultos de Sociedades los viernes a las 7:30 p.m.</p>
       </details>
       <details>
         <summary>¿Dónde está la iglesia?</summary>
-        <p>En la Urb. Villa Rica, Bayamón, Puerto Rico. Busca «Iglesia Defensores de la Fe Cristiana Villa Rica» en tu aplicación de mapas o llámanos al (787) 237-9915 para direcciones.</p>
+        <p>En la Calle 10 S-26, Urb. Villa Rica, Bayamón, Puerto Rico 00959. Busca «Iglesia Defensores de la Fe Cristiana Villa Rica» en tu aplicación de mapas o llámanos al (787) 237-9915 para direcciones.</p>
       </details>
       <details>
         <summary>¿Puedo ver los mensajes por internet?</summary>
@@ -655,9 +684,10 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
     <div class="contact-grid">
       <div>
         <div class="info surface">
-          <div><span class="k">Dirección</span><span class="v">Urb. Villa Rica, Bayamón, Puerto Rico<br>Calle y número <span class="tbc">Por confirmar</span></span></div>
+          <div><span class="k">Dirección</span><span class="v">Calle 10 S-26, Urb. Villa Rica<br>Bayamón, Puerto Rico 00959</span></div>
           <div><span class="k">Teléfono</span><span class="v"><a href="tel:+17872379915">(787) 237-9915</a> <span class="tbc">Por confirmar</span></span></div>
-          <div><span class="k">Reuniones</span><span class="v">Todos los domingos · Culto evangelístico 5:00 PM<br>Horario completo <span class="tbc">Por confirmar</span></span></div>
+          <div><span class="k">Reuniones</span><span class="v">Domingo 9:00 a.m. y 5:00 p.m.<br><a href="#horario">Horario completo</a></span></div>
+          <div><span class="k">Pastor</span><span class="v">Pedro Vélez</span></div>
           <div><span class="k">Redes</span>
             <span class="v social-links">
               <a href="https://www.facebook.com/iglesiadefensoresvillarica/" target="_blank" rel="noopener">Facebook</a>
@@ -704,7 +734,7 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
         <h4>Visítanos</h4>
         <ul>
           <li><a href="#visita">Tu primera visita</a></li>
-          <li><a href="#preguntas">Horarios</a></li>
+          <li><a href="#horario">Horarios</a></li>
           <li><a href="#contacto">Cómo llegar</a></li>
           <li><a href="#contacto">Escríbenos</a></li>
         </ul>
@@ -743,7 +773,7 @@ dialog button { background: #fff; border: 0; border-radius: 999px; color: var(--
     <div class="foot-brand">
       <div class="lockup">
         <img src="assets/img/logo.png" alt="" width="512" height="512" loading="lazy">
-        <span><b>Defensores Villa Rica</b>Iglesia Defensores de la Fe Cristiana, Inc. · Urb. Villa Rica, Bayamón, Puerto Rico</span>
+        <span><b>Defensores Villa Rica</b>Iglesia Defensores de la Fe Cristiana, Inc. · Calle 10 S-26, Urb. Villa Rica, Bayamón, PR 00959</span>
       </div>
       <span>© <span id="year">2026</span> · Dios te bendiga</span>
     </div>
